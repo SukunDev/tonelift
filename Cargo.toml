@@ -9,10 +9,10 @@ license = "AGPL-3.0-or-later"
 rust-version = "1.89"
 
 [workspace.dependencies]
-fxr-dsp = { path = "crates/fxr-dsp" }
+tonelift-dsp = { path = "crates/tonelift-dsp" }
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
-# Symbols are not needed to run fxr; this only makes the binary smaller.
+# Symbols are not needed to run Tonelift; this only makes the binary smaller.
 strip = true

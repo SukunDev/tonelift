@@ -1,0 +1,18 @@
+[package]
+name = "tonelift-audio"
+description = "PipeWire backend for Tonelift: virtual sink -> engine -> output device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tonelift-dsp.workspace = true
+anyhow = "1"
+pipewire = { version = "0.10", features = ["v1_0_0"] }
+rtrb = "0.4"
+serde_json = "1"
+
+[dev-dependencies]
+tonelift-dsp.workspace = true
+tempfile = "3"

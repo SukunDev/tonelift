@@ -1,0 +1,25 @@
+[package]
+name = "tonelift-cli"
+description = "Command-line front end for Tonelift"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "tlift"
+path = "src/main.rs"
+
+[dependencies]
+tonelift-dsp.workspace = true
+tonelift-audio = { path = "../tonelift-audio" }
+tonelift-daemon = { path = "../tonelift-daemon" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+hound = "3"
+libc = "0.2"
+ratatui = "0.30"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

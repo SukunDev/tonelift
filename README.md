@@ -1,6 +1,6 @@
-# fxr
+# Tonelift
 
-> `fxr` is a working name. **0.1.0-rc1 is a release candidate:** see
+> The command is `tlift`. **0.1.0-rc1 is a release candidate:** see
 > [docs/RELEASE.md](docs/RELEASE.md) for what was verified and what was not yet.
 
 An audio enhancer for Linux, ported to Rust from [FxSound](https://github.com/fxsound2/fxsound-app).
@@ -16,19 +16,19 @@ an independent port and is not affiliated with or endorsed by FxSound LLC.
 | Multichannel sink: stereo, quad, 5.1, 7.1, following the output device | done |
 | Daemon: audio keeps running without the UI; IPC over a Unix socket; start/stop/status/restart | done |
 | Settings remembered between runs; user presets (TOML); import of FxSound .fac presets | done |
-| Status bars: `fxr status --follow` pushed over the socket (Waybar, Polybar, i3blocks, JSON) | done |
+| Status bars: `tlift status --follow` pushed over the socket (Waybar, Polybar, i3blocks, JSON) | done |
 | Packaging: release archive, install/upgrade/uninstall scripts, systemd user service | done |
 | Release candidate 0.1.0-rc1: hardening, release checks ([CHANGELOG](CHANGELOG.md)) | done |
 
 ## Layout
 
 ```
-crates/fxr-dsp   engine: pure DSP, no I/O, allocation-free per buffer; .fac preset reader
+crates/tonelift-dsp   engine: pure DSP, no I/O, allocation-free per buffer; .fac preset reader
 tools/fxsound-ref  builds FxSound's own C/C++ engine on Linux, as the test reference
-crates/fxr-audio PipeWire backend: virtual sink -> engine -> output device
-crates/fxr-daemon the daemon: owns the audio, serves clients over a Unix socket; settings
+crates/tonelift-audio PipeWire backend: virtual sink -> engine -> output device
+crates/tonelift-daemon the daemon: owns the audio, serves clients over a Unix socket; settings
                   and presets on disk; the client library the TUI and CLI use
-crates/fxr-cli   `fxr` binary: TUI (default), daemon control, `render`, `devices`
+crates/tonelift-cli   `tlift` binary: TUI (default), daemon control, `render`, `devices`
 packaging/       install.sh, uninstall.sh, dist.sh (release archive), systemd unit
 docs/            INSTALL, STATUS-BAR, TROUBLESHOOTING, RELEASE
 tools/release-checks  realtime-vs-offline and systemd checks run before a release
@@ -37,7 +37,7 @@ presets/         FxSound's 12 built-in presets
 
 ## The engine
 
-`fxr-dsp` ports FxSound's engine (`dsp/` in the FxSound repository), starting from the
+`tonelift-dsp` ports FxSound's engine (`dsp/` in the FxSound repository), starting from the
 JavaScript port in `web/dsp-tutorial/js/dsp/` and completed from the C sources:
 
 ```
@@ -75,7 +75,7 @@ regenerate the reference (needs clang and 32-bit glibc/libstdc++):
 ```sh
 git clone https://github.com/fxsound2/fxsound-app /tmp/fxsound-app
 tools/fxsound-ref/build.sh /tmp/fxsound-app
-cargo run --release -p fxr-dsp --example golden
+cargo run --release -p tonelift-dsp --example golden
 ```
 
 ## Install
@@ -97,78 +97,78 @@ Requirements: PipeWire with pipewire-pulse (`pactl`), and `clang` to build.
 cargo run --release
 ```
 
-The UI opens, starts fxr's daemon, and fxr becomes the system's default output, so
+The UI opens, starts Tonelift's daemon, and Tonelift becomes the system's default output, so
 everything you play goes through it. The audio runs in the daemon, not in the UI:
-closing the UI (`q`) leaves fxr running, and opening it again reconnects. `Q` stops fxr
+closing the UI (`q`) leaves Tonelift running, and opening it again reconnects. `Q` stops Tonelift
 and hands audio back to your device. If the daemon is stopped or restarted while the UI
 is open, the UI says so and reconnects by itself.
 
 ```sh
-fxr start                       # run fxr in the background (no UI)
-fxr status                      # what it is doing; exit status 3 when it is not running
-fxr status --json               # everything, as JSON
-fxr status --follow             # a line per change; --format waybar|polybar|i3blocks|json
-fxr stop                        # stop it: audio goes straight to the device again
-fxr restart                     # stop and start, keeping everything
-fxr set --preset Music --set_effect bass:7 --master_gain -2
-fxr set --output "hdmi 1"       # sink name, or part of the device description
-fxr set --channels 6            # force 5.1; --channels auto follows the device again
-fxr set --bypass 1              # A/B: hear the original
-fxr set --power 0               # route audio around fxr (it keeps running)
+tlift start                       # run Tonelift in the background (no UI)
+tlift status                      # what it is doing; exit status 3 when it is not running
+tlift status --json               # everything, as JSON
+tlift status --follow             # a line per change; --format waybar|polybar|i3blocks|json
+tlift stop                        # stop it: audio goes straight to the device again
+tlift restart                     # stop and start, keeping everything
+tlift set --preset Music --set_effect bass:7 --master_gain -2
+tlift set --output "hdmi 1"       # sink name, or part of the device description
+tlift set --channels 6            # force 5.1; --channels auto follows the device again
+tlift set --bypass 1              # A/B: hear the original
+tlift set --power 0               # route audio around Tonelift (it keeps running)
 ```
 
-To start fxr with your session, enable the user service that `install.sh` puts in place:
-`systemctl --user enable --now fxr`. `fxr daemon` runs the daemon in the foreground.
+To start Tonelift with your session, enable the user service that `install.sh` puts in place:
+`systemctl --user enable --now tonelift`. `tlift daemon` runs the daemon in the foreground.
 
 ### Status bars
 
-`fxr status --follow` prints a line now and another whenever power, A/B, the preset, the
+`tlift status --follow` prints a line now and another whenever power, A/B, the preset, the
 device, the layout or the daemon itself changes, whoever changed it. The daemon pushes the
-changes over its socket (`{"cmd":"subscribe"}`), so nothing polls, and while fxr is
+changes over its socket (`{"cmd":"subscribe"}`), so nothing polls, and while Tonelift is
 stopped the command waits for it to come back. Formats: `human`, `json`, `waybar`,
 `polybar`, `i3blocks`; `--template` sets the text. Bar configs are in
-[docs/STATUS-BAR.md](docs/STATUS-BAR.md); `fxr set --toggle_power` and
+[docs/STATUS-BAR.md](docs/STATUS-BAR.md); `tlift set --toggle_power` and
 `--toggle_bypass` suit click actions.
 
 ### Settings and presets
 
-fxr remembers its state between runs in `~/.config/fxr/settings.toml`: the effects and
+Tonelift remembers its state between runs in `~/.config/tonelift/settings.toml`: the effects and
 EQ, the preset, power, the output device you chose and a forced channel count. Changes
 are written half a second after the last one, and on exit. If the chosen device is
-missing (headphones unplugged), fxr plays on another and goes back when it returns.
+missing (headphones unplugged), Tonelift plays on another and goes back when it returns.
 
-Your own presets are TOML files in `~/.config/fxr/presets/`. Like FxSound's presets they
+Your own presets are TOML files in `~/.config/tonelift/presets/`. Like FxSound's presets they
 hold the effects and the equalizer; loading one keeps master gain, balance and volume
 leveling.
 
 ```sh
-fxr preset list                 # * marks the current one
-fxr preset save "Late Night"    # or press s in the UI
-fxr preset load "late night"
-fxr preset delete "Late Night"
-fxr preset import MyPreset.fac  # an FxSound preset file
+tlift preset list                 # * marks the current one
+tlift preset save "Late Night"    # or press s in the UI
+tlift preset load "late night"
+tlift preset delete "Late Night"
+tlift preset import MyPreset.fac  # an FxSound preset file
 ```
 
 ### How the pieces talk
 
-The daemon listens on `$XDG_RUNTIME_DIR/fxr/daemon.sock` (owner-only). The protocol is one
+The daemon listens on `$XDG_RUNTIME_DIR/tonelift/daemon.sock` (owner-only). The protocol is one
 line of JSON per request and per answer, so it is easy to script:
 
 ```sh
-echo '{"cmd":"status"}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/fxr/daemon.sock
-echo '{"cmd":"power","on":false}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/fxr/daemon.sock
+echo '{"cmd":"status"}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/tonelift/daemon.sock
+echo '{"cmd":"power","on":false}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/tonelift/daemon.sock
 ```
 
-The requests are listed in `crates/fxr-daemon/src/protocol.rs`. Only one daemon runs per
+The requests are listed in `crates/tonelift-daemon/src/protocol.rs`. Only one daemon runs per
 socket (a lock file guarantees it, and a socket left by a crash is replaced). On
-`fxr stop`, SIGTERM or SIGINT it closes every connection, saves, hands the default output
+`tlift stop`, SIGTERM or SIGINT it closes every connection, saves, hands the default output
 back, removes the sink and only then the socket.
 
-fxr's sink takes the output device's channel layout: stereo, quad, 5.1 or 7.1 (`--channels`
+Tonelift's sink takes the output device's channel layout: stereo, quad, 5.1 or 7.1 (`--channels`
 forces one). Its channel positions copy the device's (5.1 devices name the surround pair
 either rear or side), so PipeWire passes the channels straight through. Switching to a
-device with a different layout rebuilds the sink. The sink and fxr's output stream start
-at 100% volume, so turning fxr on does not change how loud things are.
+device with a different layout rebuilds the sink. The sink and Tonelift's output stream start
+at 100% volume, so turning Tonelift on does not change how loud things are.
 
 | Mouse | Keys |
 |---|---|
@@ -176,16 +176,16 @@ at 100% volume, so turning fxr on does not change how loud things are.
 | Drag across the equalizer to draw a curve | `Tab` to the EQ, then `←→` band, `↑↓` gain |
 | Scroll over any control to fine-tune | `[` `]` preset, `r` revert to preset |
 | Click ● ON, ◀ ▶, Lite/Pro, A/B | `space` power, `o` output, `b` A/B, `v` view |
-| | `s` save as preset, `q` close (fxr keeps running), `Q` stop fxr |
+| | `s` save as preset, `q` close (Tonelift keeps running), `Q` stop Tonelift |
 | Click ◀ ▶ next to "10 bands" | `e` / `E` more / fewer EQ bands |
 
 Other commands:
 
 ```sh
-fxr devices                                   # list output devices
-fxr run --preset Music                        # without the daemon, prints status each second
-fxr render in.wav out.wav --set_effect="bass:6,clarity:4"
-fxr render movie51.wav out.wav --num_bands=31 --set_band_gain="0:6,30:-3"
+tlift devices                                   # list output devices
+Tonelift run --preset Music                        # without the daemon, prints status each second
+tlift render in.wav out.wav --set_effect="bass:6,clarity:4"
+tlift render movie51.wav out.wav --num_bands=31 --set_band_gain="0:6,30:-3"
 ```
 
 The control flags (`--set_effect`, `--set_band_gain`, `--master_gain`, ...) follow
@@ -194,17 +194,17 @@ FxSound's command-line options.
 ### Testing without touching your speakers
 
 ```sh
-pactl load-module module-null-sink sink_name=fxr_test       # a silent device
-export FXR_INSTANCE=dev FXR_SOCKET=/tmp/fxr-dev.sock FXR_CONFIG_DIR=/tmp/fxr-dev
-fxr start --output fxr_test --no_route                       # a separate fxr: fxr_sink_dev
-pw-play --target fxr_sink_dev some.wav                       # play into it directly
-parecord -d fxr_test.monitor out.wav                         # record what it produced
+pactl load-module module-null-sink sink_name=tonelift_test       # a silent device
+export TONELIFT_INSTANCE=dev TONELIFT_SOCKET=/tmp/tonelift-dev.sock TONELIFT_CONFIG_DIR=/tmp/tonelift-dev
+tlift start --output tonelift_test --no_route                       # a separate Tonelift: tonelift_sink_dev
+pw-play --target tonelift_sink_dev some.wav                       # play into it directly
+parecord -d tonelift_test.monitor out.wav                         # record what it produced
 ```
 
-`FXR_INSTANCE` gives the sink and stream their own names, so a test fxr never meets the
-one you listen through. `cargo test` does the same: `crates/fxr-daemon/tests` covers the
+`TONELIFT_INSTANCE` gives the sink and stream their own names, so a test Tonelift never meets the
+one you listen through. `cargo test` does the same: `crates/tonelift-daemon/tests` covers the
 protocol and the daemon's lifecycle with a stand-in for the audio, and
-`crates/fxr-cli/tests/lifecycle.rs` runs the real daemon on PipeWire with null sinks
+`crates/tonelift-cli/tests/lifecycle.rs` runs the real daemon on PipeWire with null sinks
 (start, status, set, restart, stop, SIGTERM, every layout, leaks). It is skipped without
 PipeWire.
 

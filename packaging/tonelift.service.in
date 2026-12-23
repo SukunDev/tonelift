@@ -1,0 +1,29 @@
+# Tonelift as a systemd user service. Installed by install.sh; enable it yourself with
+#   systemctl --user enable --now tonelift
+# `tlift stop` exits cleanly, so systemd leaves it stopped until the next start or login.
+# Logs: journalctl --user -u tonelift
+[Unit]
+Description=Tonelift audio enhancer
+Documentation=file://@DOCDIR@/INSTALL.md
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service
+# Stopped or restarted along with PipeWire, so it never outlives the audio server.
+PartOf=pipewire.service
+# Retries while PipeWire comes up, without looping forever when it cannot.
+StartLimitIntervalSec=60
+StartLimitBurst=10
+
+[Service]
+ExecStart=@BINDIR@/tlift daemon
+Environment=TONELIFT_SYSTEMD=1
+Restart=on-failure
+RestartSec=3
+# Another tlift daemon is already running: not a failure worth retrying.
+RestartPreventExitStatus=73
+# On stop, Tonelift hands the default output back before exiting; give it time.
+TimeoutStopSec=10
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

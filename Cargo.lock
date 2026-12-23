@@ -594,59 +594,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fxr-audio"
-version = "0.1.0-rc1"
-dependencies = [
- "anyhow",
- "fxr-dsp",
- "pipewire",
- "rtrb",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "fxr-cli"
-version = "0.1.0-rc1"
-dependencies = [
- "anyhow",
- "clap",
- "fxr-audio",
- "fxr-daemon",
- "fxr-dsp",
- "hound",
- "libc",
- "ratatui",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "fxr-daemon"
-version = "0.1.0-rc1"
-dependencies = [
- "anyhow",
- "fxr-audio",
- "fxr-dsp",
- "libc",
- "rtrb",
- "rustfft",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
- "toml 0.9.12+spec-1.1.0",
-]
-
-[[package]]
-name = "fxr-dsp"
-version = "0.1.0-rc1"
-dependencies = [
- "serde_json",
- "sha2",
-]
-
-[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2011,6 +1958,59 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "tonelift-audio"
+version = "0.1.0-rc1"
+dependencies = [
+ "anyhow",
+ "pipewire",
+ "rtrb",
+ "serde_json",
+ "tempfile",
+ "tonelift-dsp",
+]
+
+[[package]]
+name = "tonelift-cli"
+version = "0.1.0-rc1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hound",
+ "libc",
+ "ratatui",
+ "serde_json",
+ "tempfile",
+ "tonelift-audio",
+ "tonelift-daemon",
+ "tonelift-dsp",
+]
+
+[[package]]
+name = "tonelift-daemon"
+version = "0.1.0-rc1"
+dependencies = [
+ "anyhow",
+ "libc",
+ "rtrb",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+ "tonelift-audio",
+ "tonelift-dsp",
+]
+
+[[package]]
+name = "tonelift-dsp"
+version = "0.1.0-rc1"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "transpose"

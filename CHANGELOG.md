@@ -1,7 +1,15 @@
 # Changelog
 
-All notable changes to fxr. Versions follow [Semantic Versioning](https://semver.org/);
-`fxr` is a working name.
+All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+### Changed
+
+- The project is named **Tonelift**; the command is `tlift`. Crates are `tonelift-*`, the
+  service is `tonelift.service`, and files live in `tonelift/` folders (config, state,
+  runtime). Environment variables start with `TONELIFT_`. Settings and presets in the old
+  `~/.config/fxr/` move to `~/.config/tonelift/` the first time Tonelift runs.
 
 ## 0.1.0-rc1 — 2026-12-23
 
@@ -20,23 +28,23 @@ First release candidate. Everything below is new.
 ### Audio
 
 - PipeWire virtual sink that becomes the default output while power is on, and hands
-  the default back to the device when power is off or fxr stops.
+  the default back to the device when power is off or tlift stops.
 - The sink follows the output device's layout: stereo, quad, 5.1 (rear or side), 7.1;
   or a forced layout. Switching to a device with another layout rebuilds the sink.
-- Realtime output is sample-for-sample identical to offline rendering (`fxr render`).
+- Realtime output is sample-for-sample identical to offline rendering (`tlift render`).
 - Follows devices: when the chosen output disappears, plays on another and returns
   when it comes back.
 
 ### Daemon and clients
 
-- `fxr daemon` owns the audio; it keeps running without the UI. `fxr start`, `stop`,
+- `tlift daemon` owns the audio; it keeps running without the UI. `tlift start`, `stop`,
   `restart`, `status`, `set`, `preset`.
-- IPC: newline-delimited JSON over a Unix socket (`$XDG_RUNTIME_DIR/fxr/daemon.sock`).
+- IPC: newline-delimited JSON over a Unix socket (`$XDG_RUNTIME_DIR/tonelift/daemon.sock`).
 - Interactive terminal UI (keyboard and mouse) as a client; it starts the daemon when
   needed and reconnects by itself.
-- Settings remembered in `~/.config/fxr/settings.toml`; user presets as TOML files.
-- `fxr status --follow`: pushed updates for status bars, with Waybar, Polybar, i3blocks,
-  JSON and human formats and templates; `fxr set --toggle_power` / `--toggle_bypass`.
+- Settings remembered in `~/.config/tonelift/settings.toml`; user presets as TOML files.
+- `tlift status --follow`: pushed updates for status bars, with Waybar, Polybar, i3blocks,
+  JSON and human formats and templates; `tlift set --toggle_power` / `--toggle_bypass`.
 
 ### Packaging
 
@@ -50,13 +58,13 @@ First release candidate. Everything below is new.
   with an error instead of keeping its socket without audio; the systemd unit is tied to
   `pipewire.service` and retries while PipeWire comes up.
 - A second daemon is refused even when it uses another socket (it would have created a
-  second `fxr_sink`): the daemon checks PipeWire before creating its sink.
+  second `tonelift_sink`): the daemon checks PipeWire before creating its sink.
 - Two clients starting the daemon at the same moment no longer report an error; the one
   that loses the race reports the running daemon.
-- After a crash with power on, the session manager could route audio through fxr again
-  when it restarted with power off; fxr now hands the default back in that case.
-- The socket folder must be yours and not writable by others (fxr refuses a hijackable
-  folder in `/tmp`); folders fxr makes are `0700`, and existing folders are never
+- After a crash with power on, the session manager could route audio through Tonelift again
+  when it restarted with power off; Tonelift now hands the default back in that case.
+- The socket folder must be yours and not writable by others (Tonelift refuses a hijackable
+  folder in `/tmp`); folders Tonelift makes are `0700`, and existing folders are never
   `chmod`ed. The daemon checks each client's uid.
 - Status bars: names are escaped for Waybar (Pango) and Polybar (where a preset name
   could otherwise form a click action that runs a shell command); placeholders are filled
@@ -76,9 +84,9 @@ First release candidate. Everything below is new.
 - Start-up waits for the output device on PipeWire's device events (up to 10 s) instead
   of falling back to `auto_null`; `auto_null` is only a last resort and left as soon as a
   real device exists; device following reacts to events instead of polling every 2 s.
-  Moves fxr makes on its own no longer change the default output while power is off (a
+  Moves Tonelift makes on its own no longer change the default output while power is off (a
   sink rebuild used to).
-- Audit log (`~/.local/state/fxr/audit.log`): every state change with old and new values
+- Audit log (`~/.local/state/tonelift/audit.log`): every state change with old and new values
   and the sender's pid, executable and command line from the kernel; slider drags logged
   once settled; refused changes logged; written off the main loop.
 - Tests no longer leave records in WirePlumber's state: null sinks have fixed names and

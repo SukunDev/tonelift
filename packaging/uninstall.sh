@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Uninstalls fxr.
+# Uninstalls Tonelift.
 #
-#   ~/.local/share/fxr/uninstall.sh
-#   sudo /usr/local/share/fxr/uninstall.sh --prefix /usr/local
+#   ~/.local/share/tonelift/uninstall.sh
+#   sudo /usr/local/share/tonelift/uninstall.sh --prefix /usr/local
 #
 # Options:
-#   --prefix DIR   where fxr was installed (default: the folder this script was installed
+#   --prefix DIR   where Tonelift was installed (default: the folder this script was installed
 #                  in, else ~/.local)
 #   --purge        also delete your settings, presets and log (asks first)
 #   --yes          do not ask (with --purge)
 #
-# It stops fxr first, so system audio goes straight back to your device, and disables the
-# service if it is this installation's. Your settings and presets (~/.config/fxr) are kept
+# It stops Tonelift first, so system audio goes straight back to your device, and disables the
+# service if it is this installation's. Your settings and presets (~/.config/tonelift) are kept
 # unless you pass --purge.
 set -euo pipefail
 
@@ -33,41 +33,41 @@ while [ $# -gt 0 ]; do
     esac
 done
 if [ -z "$prefix" ]; then
-    # Installed as <prefix>/share/fxr/uninstall.sh.
+    # Installed as <prefix>/share/tonelift/uninstall.sh.
     if [ -f "$here/installed-files" ]; then prefix=$(cd "$here/../.." && pwd); else prefix="$HOME/.local"; fi
 fi
 prefix=${prefix%/}
-manifest="$prefix/share/fxr/installed-files"
-[ -f "$manifest" ] || die "no fxr installation in $prefix ($manifest is missing)"
-version=$(sed -n 's/^# fxr //p' "$manifest" | head -1)
+manifest="$prefix/share/tonelift/installed-files"
+[ -f "$manifest" ] || die "no Tonelift installation in $prefix ($manifest is missing)"
+version=$(sed -n 's/^# Tonelift //p' "$manifest" | head -1)
 unitdir=$(sed -n 's/^# unitdir //p' "$manifest" | head -1)
-config="${FXR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/fxr}"
-state="${XDG_STATE_HOME:-$HOME/.local/state}/fxr"
+config="${TONELIFT_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tonelift}"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/tonelift"
 # Only files under the installation are ever removed, whatever the manifest says.
 removable() {
     case "$1" in
         *'/../'*|*'/..') return 1 ;;
         "$config"|"$config"/*|"$state"|"$state"/*) return 1 ;;
         "$prefix"/*) return 0 ;;
-        "$unitdir"/fxr.service) [ -n "$unitdir" ] ;;
+        "$unitdir"/tonelift.service) [ -n "$unitdir" ] ;;
         *) return 1 ;;
     esac
 }
-echo "Uninstalling fxr ${version:-?} from $prefix"
+echo "Uninstalling Tonelift ${version:-?} from $prefix"
 
 # Stop the daemon first: it hands the default output back to the device.
-fxr="$prefix/bin/fxr"
-if [ -x "$fxr" ] && "$fxr" status --json >/dev/null 2>&1; then
-    echo "Stopping fxr (audio goes straight to your device)..."
-    "$fxr" stop || true
+tlift="$prefix/bin/tlift"
+if [ -x "$tlift" ] && "$tlift" status --json >/dev/null 2>&1; then
+    echo "Stopping Tonelift (audio goes straight to your device)..."
+    "$tlift" stop || true
 fi
 
 # Disable the service only if systemd is using this installation's unit.
-unit=$(grep '/systemd/user/fxr.service$' "$manifest" || true)
+unit=$(grep '/systemd/user/tonelift.service$' "$manifest" || true)
 if [ -n "$unit" ] && command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
-    in_use=$(systemctl --user show -p FragmentPath --value fxr.service 2>/dev/null || true)
+    in_use=$(systemctl --user show -p FragmentPath --value tonelift.service 2>/dev/null || true)
     if [ "$in_use" = "$unit" ]; then
-        systemctl --user disable --now fxr.service >/dev/null 2>&1 || true
+        systemctl --user disable --now tonelift.service >/dev/null 2>&1 || true
         reload=1
     fi
 fi
@@ -78,14 +78,14 @@ while IFS= read -r f; do
     if removable "$f"; then rm -f "$f"; else echo "  kept $f (not part of the installation)"; fi
 done < "$manifest"
 rm -f "$manifest"
-for d in "$prefix/share/doc/fxr" "$prefix/share/licenses/fxr" "$prefix/share/fxr"; do
+for d in "$prefix/share/doc/tonelift" "$prefix/share/licenses/tonelift" "$prefix/share/tonelift"; do
     rmdir "$d" 2>/dev/null || true
 done
 [ "${reload:-0}" = 1 ] && systemctl --user daemon-reload || true
 
 if [ "$purge" = 1 ]; then
     if [ "$yes" = 0 ]; then
-        printf 'Delete your fxr settings and presets in %s, and %s? [y/N] ' "$config" "$state"
+        printf 'Delete your tlift settings and presets in %s, and %s? [y/N] ' "$config" "$state"
         read -r answer || answer=""   # no terminal: the answer is no
         case "$answer" in y|Y|yes) ;; *) echo "Kept them."; purge=0 ;; esac
     fi
@@ -95,7 +95,7 @@ if [ "$purge" = 1 ]; then
         echo "Deleted $config and $state"
     fi
 fi
-echo "fxr is uninstalled."
+echo "Tonelift is uninstalled."
 if [ "$purge" = 0 ] && [ -d "$config" ]; then
     echo "Your settings and presets are still in $config (a reinstall picks them up)."
 fi

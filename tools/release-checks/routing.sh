@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
-# Routing check: fxr on the REAL default output. Unlike the other checks this one changes
-# the system default output while it runs (to fxr and back), so whatever is playing goes
-# through fxr for a while. It uses neutral settings (no effects, flat EQ), a 1 kHz tone at
+# Routing check: Tonelift on the REAL default output. Unlike the other checks this one changes
+# the system default output while it runs (to Tonelift and back), so whatever is playing goes
+# through Tonelift for a while. It uses neutral settings (no effects, flat EQ), a 1 kHz tone at
 # -80 dBFS (practically inaudible) as the test signal, a throwaway config and socket, and
-# fxr's production sink name. It never restarts PipeWire or WirePlumber.
+# Tonelift's production sink name. It never restarts PipeWire or WirePlumber.
 #
 #   tools/release-checks/routing.sh [--yes]
 #
-# Checked: power on/off, fxr stop, a crash (SIGKILL) with power on, the next start with
-# power off and with power on, fxr restart; the default and WirePlumber's remembered
+# Checked: power on/off, tlift stop, a crash (SIGKILL) with power on, the next start with
+# power off and with power on, tlift restart; the default and WirePlumber's remembered
 # default before and after each step; that WirePlumber's saved defaults end unchanged.
-# Any unexpected result stops the run and rolls back: fxr stop (or kill), then the
+# Any unexpected result stops the run and rolls back: tlift stop (or kill), then the
 # default goes back to the device that was the default before, and that is verified.
 set -u
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-FXR=${FXR_BIN:-$root/target/release/fxr}
-[ -x "$FXR" ] || { echo "build first: cargo build --release" >&2; exit 1; }
+TLIFT=${TONELIFT_BIN:-$root/target/release/tlift}
+[ -x "$TLIFT" ] || { echo "build first: cargo build --release" >&2; exit 1; }
 H=$(pactl get-default-sink)
-case "$H" in fxr_sink*) echo "the default output is fxr's sink; stop fxr first (fxr stop)" >&2; exit 1 ;; esac
-pgrep -x fxr >/dev/null && { echo "an fxr is running; stop it first (fxr stop)" >&2; exit 1; }
-R=$(mktemp -d /tmp/fxr-route.XXXXXX)
-# Production node names (fxr_sink), but a throwaway config and socket.
-unset FXR_INSTANCE
-export FXR_SOCKET=$R/s.sock FXR_AUDIT_LOG=$R/audit.log FXR_CONFIG_DIR=$R/config FXR_LOG=$R/daemon.log
+case "$H" in tonelift_sink*) echo "the default output is Tonelift's sink; stop Tonelift first (tlift stop)" >&2; exit 1 ;; esac
+pgrep -x Tonelift >/dev/null && { echo "a Tonelift is running; stop it first (tlift stop)" >&2; exit 1; }
+R=$(mktemp -d /tmp/tonelift-route.XXXXXX)
+# Production node names (tonelift_sink), but a throwaway config and socket.
+unset TONELIFT_INSTANCE
+export TONELIFT_SOCKET=$R/s.sock TONELIFT_AUDIT_LOG=$R/audit.log TONELIFT_CONFIG_DIR=$R/config TONELIFT_LOG=$R/daemon.log
 
 current_default() { pactl get-default-sink; }
 configured_default() {
     pw-metadata -n default 0 default.configured.audio.sink 2>/dev/null |
         sed -n "s/.*value:'\(.*\)' type.*/\1/p" | python3 -c 'import json,sys; t=sys.stdin.read().strip(); print(json.loads(t)["name"] if t else "-")'
 }
-fxr_sinks() { pactl list short sinks | awk '{print $2}' | grep -c '^fxr_sink' || true; }
+tonelift_sinks() { pactl list short sinks | awk '{print $2}' | grep -c '^tonelift_sink' || true; }
 # Sink a stream (by node.name or process id) is attached to.
 stream_sink() {
     pactl -f json list sink-inputs | python3 -c '
@@ -44,8 +44,8 @@ for i in ins:
         print(sinks.get(i["sink"],"?")); break
 else: print("-")' "$1"
 }
-fxr_field() { "$FXR" status --json 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('$1','-'))" 2>/dev/null || echo "-"; }
-fxr_peak() { "$FXR" status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(max(d.get("peaks") or [0]))' 2>/dev/null || echo 0; }
+tonelift_field() { "$TLIFT" status --json 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('$1','-'))" 2>/dev/null || echo "-"; }
+tonelift_peak() { "$TLIFT" status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(max(d.get("peaks") or [0]))' 2>/dev/null || echo 0; }
 # RMS of what reaches the headphones (their monitor), over about a second.
 hp_rms() {
     rm -f "$R/mon.wav"
@@ -57,7 +57,7 @@ n=len(b)//4; v=struct.unpack(f"<{n}f",b[:n*4])[9600:] or [0]
 print(f"{math.sqrt(sum(x*x for x in v)/len(v)):.2e}")' "$R/mon.wav"
 }
 snap() {
-    echo "  [$1] default=$(short "$(current_default)") configured=$(short "$(configured_default)") fxr_sinks=$(fxr_sinks) tone->$(short "$(stream_sink "$TONE_PID")") fxr_output->$(short "$(stream_sink fxr_output)") power=$(fxr_field power) fxr_peak=$(fxr_peak) hp_rms=$(hp_rms)"
+    echo "  [$1] default=$(short "$(current_default)") configured=$(short "$(configured_default)") tonelift_sinks=$(tonelift_sinks) tone->$(short "$(stream_sink "$TONE_PID")") tonelift_output->$(short "$(stream_sink tonelift_output)") power=$(tonelift_field power) tonelift_peak=$(tonelift_peak) hp_rms=$(hp_rms)"
 }
 short() { case "$1" in "$H") echo device ;; *) echo "$1" ;; esac; }
 start_tone() {
@@ -79,17 +79,17 @@ while True:
 }
 stop_tone() { [ -n "${TONE_GROUP:-}" ] && { pkill -P "$TONE_GROUP" 2>/dev/null; kill "$TONE_GROUP" 2>/dev/null; pkill -x -f "pw-cat -p -P state.restore-props=false --raw --format f32 --rate 48000 --channels 2 -" 2>/dev/null; }; true; }
 
-# Universal rollback: stop fxr however it can be stopped, hand the default back, verify.
+# Universal rollback: stop Tonelift however it can be stopped, hand the default back, verify.
 rollback() {
     echo "  ROLLBACK"
-    "$FXR" stop >/dev/null 2>&1
+    "$TLIFT" stop >/dev/null 2>&1
     for sig in TERM KILL; do
-        for p in $(pgrep -f "$FXR daemon"); do kill -$sig "$p" 2>/dev/null; done
+        for p in $(pgrep -f "$TLIFT daemon"); do kill -$sig "$p" 2>/dev/null; done
         sleep 1
     done
     pactl set-default-sink "$H"
     sleep 0.5
-    echo "  after rollback: default=$(short "$(current_default)") configured=$(short "$(configured_default)") fxr_sinks=$(fxr_sinks)"
+    echo "  after rollback: default=$(short "$(current_default)") configured=$(short "$(configured_default)") tonelift_sinks=$(tonelift_sinks)"
 }
 FAILED=0
 expect() { # description, actual, wanted
@@ -97,7 +97,7 @@ expect() { # description, actual, wanted
 }
 
 if [ "${1:-}" != --yes ]; then
-    printf 'This routes system audio through fxr for about a minute (default output: %s). Continue? [y/N] ' "$H"
+    printf 'This routes system audio through Tonelift for about a minute (default output: %s). Continue? [y/N] ' "$H"
     read -r a || a=""
     case "$a" in y|Y|yes) ;; *) echo "cancelled"; exit 0 ;; esac
 fi
@@ -105,7 +105,7 @@ WP=${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber/default-nodes
 WP_BEFORE=$(sha256sum < "$WP" 2>/dev/null)
 trap 'stop_tone; rm -rf "$R"' EXIT
 rm -rf "$R/config" && mkdir -p "$R/config"
-# Neutral sound: the user's audio is not coloured while it passes through fxr.
+# Neutral sound: the user's audio is not coloured while it passes through Tonelift.
 cat > "$R/config/settings.toml" <<T
 preset = "Routing test"
 power = true
@@ -122,119 +122,119 @@ start_tone
 echo "T0 baseline"; snap before
 expect "default before" "$(short "$(current_default)")" device
 
-echo "T1 power ON (fxr start)"
-"$FXR" start --output "$H" | sed 's/^/  /'
+echo "T1 power ON (tlift start)"
+"$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap after
-expect "default is fxr" "$(current_default)" fxr_sink
-expect "configured is fxr" "$(configured_default)" fxr_sink
-expect "app stream goes into fxr" "$(stream_sink "$TONE_PID")" fxr_sink
-expect "fxr plays to device" "$(short "$(stream_sink fxr_output)")" device
-expect "one fxr sink" "$(fxr_sinks)" 1
-python3 -c "import sys; sys.exit(0 if float('$(fxr_peak)')>5e-5 else 1)" && echo "  ok   audio flows through fxr" || { echo "  FAIL no audio through fxr"; FAILED=1; }
+expect "default is Tonelift" "$(current_default)" tonelift_sink
+expect "configured is Tonelift" "$(configured_default)" tonelift_sink
+expect "app stream goes into Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
+expect "Tonelift plays to device" "$(short "$(stream_sink tonelift_output)")" device
+expect "one Tonelift sink" "$(tonelift_sinks)" 1
+python3 -c "import sys; sys.exit(0 if float('$(tonelift_peak)')>5e-5 else 1)" && echo "  ok   audio flows through Tonelift" || { echo "  FAIL no audio through Tonelift"; FAILED=1; }
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
 echo "T2 power OFF"
-"$FXR" set --power 0
+"$TLIFT" set --power 0
 sleep 1.5
 snap after
 expect "default back to device" "$(short "$(current_default)")" device
 expect "configured back to device" "$(short "$(configured_default)")" device
 expect "app stream straight to device" "$(short "$(stream_sink "$TONE_PID")")" device
-expect "fxr sink still there (daemon running)" "$(fxr_sinks)" 1
+expect "Tonelift sink still there (daemon running)" "$(tonelift_sinks)" 1
 python3 -c "import sys; sys.exit(0 if float('$(hp_rms)')>1e-6 else 1)" && echo "  ok   audio reaches device" || { echo "  FAIL no audio on device"; FAILED=1; }
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
 echo "T2b power ON again (toggle)"
-"$FXR" set --toggle_power
+"$TLIFT" set --toggle_power
 sleep 1.5
 snap after
-expect "default is fxr" "$(current_default)" fxr_sink
-expect "app stream back into fxr" "$(stream_sink "$TONE_PID")" fxr_sink
+expect "default is Tonelift" "$(current_default)" tonelift_sink
+expect "app stream back into Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
-echo "T3 fxr stop (power was ON)"
-"$FXR" stop | sed 's/^/  /'
+echo "T3 tlift stop (power was ON)"
+"$TLIFT" stop | sed 's/^/  /'
 sleep 1.5
 snap after
 expect "default restored" "$(short "$(current_default)")" device
 expect "configured restored" "$(short "$(configured_default)")" device
-expect "no fxr sink left" "$(fxr_sinks)" 0
+expect "no Tonelift sink left" "$(tonelift_sinks)" 0
 expect "app stream on device" "$(short "$(stream_sink "$TONE_PID")")" device
 python3 -c "import sys; sys.exit(0 if float('$(hp_rms)')>1e-6 else 1)" && echo "  ok   audio reaches device" || { echo "  FAIL no audio on device"; FAILED=1; }
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
 set_power() { sed -i "s/^power = .*/power = $1/" "$R/config/settings.toml"; }
-daemon_pid() { "$FXR" status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["pid"])' 2>/dev/null; }
-flows_through_fxr() { python3 -c "import sys; sys.exit(0 if float('$(fxr_peak)')>5e-5 else 1)" && echo "  ok   audio flows through fxr" || { echo "  FAIL no audio through fxr"; FAILED=1; }; }
+daemon_pid() { "$TLIFT" status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["pid"])' 2>/dev/null; }
+flows_through_tonelift() { python3 -c "import sys; sys.exit(0 if float('$(tonelift_peak)')>5e-5 else 1)" && echo "  ok   audio flows through Tonelift" || { echo "  FAIL no audio through Tonelift"; FAILED=1; }; }
 reaches_hp() { python3 -c "import sys; sys.exit(0 if float('$(hp_rms)')>1e-6 else 1)" && echo "  ok   audio reaches device" || { echo "  FAIL no audio on device"; FAILED=1; }; }
 PW_BEFORE="$(pgrep -x pipewire) $(pgrep -x wireplumber) $(pgrep -x pipewire-pulse)"
 set_power true
 echo "T4 crash with power ON"
-"$FXR" start --output "$H" | sed 's/^/  /'
+"$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap running
-expect "default is fxr" "$(current_default)" fxr_sink
+expect "default is Tonelift" "$(current_default)" tonelift_sink
 P=$(daemon_pid)
 kill -9 "$P"
 sleep 2
 snap "after SIGKILL"
-expect "no orphan fxr sink" "$(fxr_sinks)" 0
+expect "no orphan Tonelift sink" "$(tonelift_sinks)" 0
 expect "WirePlumber fell back to device" "$(short "$(current_default)")" device
 expect "app stream moved to device" "$(short "$(stream_sink "$TONE_PID")")" device
-echo "  note configured default left by the crash: $(short "$(configured_default)") (fxr could not hand it back)"
+echo "  note configured default left by the crash: $(short "$(configured_default)") (Tonelift could not hand it back)"
 reaches_hp
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
-echo "T4b fxr starts again with power OFF after the crash"
+echo "T4b tlift starts again with power OFF after the crash"
 set_power false
-"$FXR" start --output "$H" | sed 's/^/  /'
+"$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap after
 expect "default stays device (stale default handed back)" "$(short "$(current_default)")" device
 expect "configured repaired to device" "$(short "$(configured_default)")" device
-expect "app stream not captured by fxr" "$(short "$(stream_sink "$TONE_PID")")" device
+expect "app stream not captured by Tonelift" "$(short "$(stream_sink "$TONE_PID")")" device
 reaches_hp
 [ $FAILED = 0 ] || { rollback; exit 1; }
-"$FXR" stop >/dev/null; sleep 1
+"$TLIFT" stop >/dev/null; sleep 1
 expect "default after stop" "$(short "$(current_default)")" device
 
 echo "T4c crash with power ON, then recovery with power ON"
 set_power true
-"$FXR" start --output "$H" >/dev/null; sleep 1.5
+"$TLIFT" start --output "$H" >/dev/null; sleep 1.5
 kill -9 "$(daemon_pid)"; sleep 2
-expect "no orphan fxr sink" "$(fxr_sinks)" 0
-"$FXR" start --output "$H" | sed 's/^/  /'
+expect "no orphan Tonelift sink" "$(tonelift_sinks)" 0
+"$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap recovered
-expect "default is fxr again" "$(current_default)" fxr_sink
-expect "app stream back into fxr" "$(stream_sink "$TONE_PID")" fxr_sink
-flows_through_fxr
+expect "default is Tonelift again" "$(current_default)" tonelift_sink
+expect "app stream back into Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
+flows_through_tonelift
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
-echo "T5 fxr restart (power ON)"
+echo "T5 tlift restart (power ON)"
 P1=$(daemon_pid)
-"$FXR" restart | sed 's/^/  /'
+"$TLIFT" restart | sed 's/^/  /'
 sleep 1.5
 snap restarted
 P2=$(daemon_pid)
 [ "$P1" != "$P2" ] && echo "  ok   new daemon ($P1 -> $P2)" || { echo "  FAIL same pid"; FAILED=1; }
-expect "default is fxr" "$(current_default)" fxr_sink
-expect "one fxr sink" "$(fxr_sinks)" 1
-expect "app stream into the new fxr" "$(stream_sink "$TONE_PID")" fxr_sink
-expect "fxr plays to device" "$(short "$(stream_sink fxr_output)")" device
-flows_through_fxr
+expect "default is Tonelift" "$(current_default)" tonelift_sink
+expect "one Tonelift sink" "$(tonelift_sinks)" 1
+expect "app stream into the new Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
+expect "Tonelift plays to device" "$(short "$(stream_sink tonelift_output)")" device
+flows_through_tonelift
 reaches_hp
 PW_AFTER="$(pgrep -x pipewire) $(pgrep -x wireplumber) $(pgrep -x pipewire-pulse)"
 expect "PipeWire, WirePlumber, pipewire-pulse never restarted" "$PW_AFTER" "$PW_BEFORE"
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
-echo "Final: fxr stop"
-"$FXR" stop | sed 's/^/  /'; sleep 1.5
+echo "Final: tlift stop"
+"$TLIFT" stop | sed 's/^/  /'; sleep 1.5
 snap final
 expect "default restored" "$(short "$(current_default)")" device
 expect "configured restored" "$(short "$(configured_default)")" device
-expect "no fxr sink" "$(fxr_sinks)" 0
+expect "no Tonelift sink" "$(tonelift_sinks)" 0
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
 

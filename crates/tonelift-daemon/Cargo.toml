@@ -1,0 +1,22 @@
+[package]
+name = "tonelift-daemon"
+description = "Tonelift's audio daemon: owns the PipeWire pipeline, serves clients over a Unix socket"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tonelift-dsp.workspace = true
+tonelift-audio = { path = "../tonelift-audio" }
+anyhow = "1"
+libc = "0.2"
+rtrb = "0.4"
+rustfft = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signal-hook = "0.3"
+toml = "0.9"
+
+[dev-dependencies]
+tempfile = "3"
