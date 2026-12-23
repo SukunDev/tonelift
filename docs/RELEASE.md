@@ -1,0 +1,358 @@
+# Releases
+
+## 0.1.0-rc1
+
+A **release candidate**: feature-complete for 0.1.0 and hardened, but tested on one
+machine. It is for people willing to try it and report problems, not yet a release to
+rely on. What was verified, and how, is listed below, and so is everything that was not.
+Changes: [CHANGELOG.md](../CHANGELOG.md).
+
+### What was verified, and how
+
+| Area | How | Result |
+|---|---|---|
+| DSP is bit-exact with FxSound | 69 golden scenarios against FxSound's own C/C++ engine built on Linux (`cargo test`) | all identical |
+| Realtime = offline | `tools/release-checks/realtime.sh`: tones through a separate daemon into a null sink, recorded, compared per sample with `tlift render` | stereo, 5.1, 7.1: 100% identical |
+| Daemon protocol and lifecycle | in-process server with a stand-in for audio (`crates/tonelift-daemon/tests`): requests, refusals, persistence, shutdown order, single instance, stale sockets, thread and descriptor leaks, subscriptions, lost pipeline, socket permissions | pass |
+| Routing on the real default output | `tools/release-checks/routing.sh` on the default device (Headphones), with a −80 dBFS tone as the app stream: power on, power off, on again, `tlift stop`, SIGKILL with power on, next start with power off and with power on, `tlift restart`; default and WirePlumber's remembered default recorded at every step; audio measured on the device's monitor | all pass; no orphan sink; PipeWire, WirePlumber and pipewire-pulse never restarted; WirePlumber's saved defaults byte-identical afterwards |
+| The installed service, a reboot and login | `tonelift.service` enabled from `install.sh` on the test machine: enable/start, power off/on, `tlift restart` and `tlift start` through systemd, a manual second daemon refused (73), `tlift stop` not restarted; then a reboot: the service started by itself at login with one daemon and one sink, routed as saved, audio reached the device; on shutdown it stopped (SIGTERM path) before pipewire-pulse, WirePlumber and PipeWire; afterwards the service was disabled and WirePlumber's saved defaults were byte-identical to before | pass (findings below) |
+| Real daemon on PipeWire | `crates/tonelift-cli/tests/lifecycle.rs` with null sinks: start, status, set, restart, stop, SIGTERM, SIGKILL recovery, two simultaneous starts, a second daemon on another socket, every layout, 100 clients without leaks, `--follow` | pass |
+| PipeWire going away | `crates/tonelift-audio/tests/pipewire_loss.rs`: a private PipeWire (no session manager, no devices) is killed under a running pipeline | detected; daemon stops |
+| systemd behaviour | `tools/release-checks/systemd.sh`: transient units with the service's settings: crash restart (one sink after), exit 73 without a restart loop, `tlift stop` not restarted, `systemctl stop` clean, `UMask` | pass |
+| Installer | `crates/tonelift-cli/tests/packaging.rs` in a temporary home with a recording `systemctl`: install, upgrade, uninstall, purge, staged install, tampered manifest, non-interactive purge, bad options | pass; no enable/start/reload calls |
+| Status bars | i3blocks built and run headless with the real `tlift`; Polybar's own tag parser compiled and fed Tonelift's output; Waybar's custom module read in source and names run through Pango | compatible after the escaping fixes in this release |
+| TUI | snapshot and interaction tests; the real binary driven in a pseudo-terminal (start, save preset, close/reopen, daemon stopped and restarted, CLI change shown, `Q`) | pass |
+
+Every test above was also checked against a deliberately broken build (a leak, a missing
+listener, a removed guard) to make sure it fails when it should.
+
+### Known risks and untested areas
+
+These have **not** been exercised. Treat them as open until someone reports on them.
+
+**Routing, what is still open.** Power on/off, stop, crash and restart were validated on
+one device (see above). Not yet: switching the output device while routed (the sink is
+rebuilt when the layout differs), several devices, and apps that pick their own device.
+
+**After a crash with power on**, WirePlumber still remembers Tonelift's sink as the chosen
+default until tlift starts again (observed). Audio falls back to another device at once, but
+until then WirePlumber picks that device by priority rather than by your last choice. The
+next tlift start repairs it (also observed, with power on and with power off).
+
+**Level through Tonelift.** With every effect at 0 and a flat EQ, audio through Tonelift measured
+0.3 dB lower than direct. That is the engine (bit-exact with FxSound), not routing.
+
+**Logging out does not always stop Tonelift (observed).** On the test machine a logout left
+the session "abandoned": a leftover desktop process (`udevadm monitor`, from a brightness
+widget) kept it open, and Arch's default `KillUserProcesses=no` lets that happen. The
+systemd user manager, PipeWire and `tonelift.service` then simply keep running into the next
+login. Nothing broke, but on such systems a logout is not a restart of Tonelift. Only a reboot
+exercised the start at login.
+
+**Fixed after rc1: `auto_null` for 2 seconds after login (was observed).** The service had
+started before the sound card's devices existed and played to PipeWire's placeholder until
+a 2-second check moved it. The daemon now waits up to 10 seconds for its device, on
+PipeWire's device events (`pactl subscribe`), treats `auto_null` as a last resort it leaves
+as soon as a real device exists, and follows devices on events instead of a 2-second poll.
+Tested on PipeWire with null sinks (a late device, a device that never comes, one unplugged
+and plugged back: moves within 60-320 ms), and across a real reboot with the service
+enabled (binary built from e9ab102, SHA-256 f4d8eb6c…f164): the service started before the
+headphones existed, waited, and started on them 0.6 s later, without auto_null; one daemon,
+one sink, no restarts or errors; audio from an app reached the headphones through Tonelift; the
+shutdown before the reboot was clean and is in the audit log. Afterwards WirePlumber's
+state and Tonelift's settings were byte-identical to before.
+
+**Fixed after rc1: unattributed changes (was observed).** State changes are now in an audit
+log with the sender's pid, uid, executable and command line taken from the kernel
+(`SO_PEERCRED` and `/proc` when it connects), written by a separate thread so a slow disk
+never holds the daemon up. Limits: several connections from one process look the same; a
+client process can rewrite its own command line (not its pid or executable); a client that
+exits right after connecting may leave the executable empty.
+
+**Tonelift's own stream when its device disappears (not checked).** Between a device going away
+and Tonelift moving (usually well under a second), WirePlumber may move Tonelift's output stream to
+the default device on its own. With power on that is Tonelift's own sink, which Tonelift's settings
+keep it from linking to; what WirePlumber does then was not observed.
+
+**Logout, still as observed.** A logout that leaves a leftover process behind does not stop
+the user's services, Tonelift included (see above). Documented, not changed: it is how the
+system manages sessions, not something Tonelift controls.
+
+**The systemd unit, still untested parts.** `PartOf=pipewire.service` (a PipeWire
+restart under the running service) and the start limits (PipeWire failing at login) were
+not exercised; lingering users were not tried.
+
+**PipeWire restarts with a session manager.** Only a bare private PipeWire was killed.
+How WirePlumber re-links and re-selects the default when PipeWire restarts under a
+running Tonelift service was not observed.
+
+**Hardware.** Tested with null sinks and one laptop's stereo devices. Not tested: real
+5.1/7.1 hardware or HDMI receivers, Bluetooth (codec and profile switches change the
+device), USB devices plugged in and out (the device-following logic is unit-tested only),
+devices running at 44.1 kHz (Tonelift's streams run at 48 kHz; PipeWire converts).
+
+**Bars on screen.** Waybar and Polybar were not run; how Polybar's fonts draw the
+invisible U+2060 used for escaping, and what Waybar shows when markup fails, are unknown.
+
+**Security edges.** Refusing a client of another user, and a socket folder owned by
+another user, need a second account or root and were not tested; refusing a symlinked or
+world-writable folder was.
+
+**Installs elsewhere.** Only Arch-based CachyOS with PipeWire 1.x. A system-wide install
+was only tested staged (`--destdir`); uninstalling as root was not tested. Not built for
+anything but x86_64. Parsing of `pactl` and `pw-metadata` output assumes current formats.
+
+**Time.** No soak test: memory, CPU and glitches over hours or days are unmeasured.
+
+**Downgrades.** Going back to an older Tonelift drops settings it does not know about.
+
+### Release checklist
+
+Run from a clean checkout of the commit to tag:
+
+1. `cargo clippy --all-targets` is clean and `cargo test --release` passes (it includes
+   the golden tests; the PipeWire tests skip themselves without PipeWire).
+2. `cargo build --release && tools/release-checks/realtime.sh` prints `ALL PASS`.
+   With the user's agreement (it routes system audio through Tonelift for about a minute):
+   `tools/release-checks/routing.sh` prints `ALL PASS`.
+3. `tools/release-checks/systemd.sh` prints `ALL PASS` (needs a systemd user session).
+4. The version in `Cargo.toml`, `CHANGELOG.md` and this file agree.
+5. `git tag -a v<version> -m "Tonelift <version>"`.
+6. `packaging/dist.sh` writes `target/dist/tonelift-<version>-<arch>-linux.tar.gz` and its
+   `.sha256`. Unpack it somewhere and run its `install.sh --prefix <tmp>`, then
+   `<tmp>/bin/tlift --version`.
+7. Publish the archive, the checksum, and the release notes above.
+
+## Reliability validation after rc1: PipeWire restart, device loss, WirePlumber
+
+Done on 2026-12-23. **Result: 2 PASS, 1 FAIL at `e9ab102`. The FAIL (F1) was fixed in
+`7a04854` and passed a re-test on the real device (below).** Tonelift is not production-ready.
+
+### What was tested
+
+| | |
+|---|---|
+| Code | commit `e9ab102` (no implementation changes since; later commits are tests and docs) |
+| Binary | `~/.local/bin/tlift`, SHA-256 `f4d8eb6cff2e7061fa0fdc0e2cd35060cfed14841fca612ddab88ed016eef164`, built from a clean worktree of `e9ab102` (a build of HEAD gives the same hash) |
+| System | CachyOS, kernel 7.3.6, PipeWire 1.6.12, WirePlumber 0.5.19, systemd 262 |
+| Device | laptop sound card `sof-hda-dsp`: Headphones (jack), Speaker, HDMI1-3. Headphones and Speaker are two **profiles** of the card; a jack change switches the profile, and the card's four sinks are removed and created again |
+
+The installed `tonelift.service` stayed disabled. Tonelift ran as a transient unit `tonelift-rtest`
+with the same properties as `tonelift.service` (`After=` PipeWire, pipewire-pulse and
+WirePlumber, `PartOf=pipewire.service`, `Restart=on-failure`, `RestartSec=3`,
+`RestartPreventExitStatus=73`, the start limits), power on, a copy of the user's settings,
+and its own socket and audit log. The user's settings and audit log were not used.
+
+A tone at -80 dBFS played as the "app". A sampler recorded about every 100 ms:
+- the default sink and WirePlumber's remembered default;
+- where the app's stream and Tonelift's output stream were linked;
+- the Tonelift sinks;
+- Tonelift's pid.
+
+### Phase A: isolated stack (null sinks, not counted as PASS)
+
+A private PipeWire, WirePlumber (profile `policy`, no hardware monitors) and
+pipewire-pulse ran in their own runtime, config and state folders. None of them opened
+`/dev/snd`. The devices were null sinks with the real priorities (HDMI 673-705,
+Headphones 1009) and a "Speaker" (900) standing in for the profile switch.
+
+- **A1, PipeWire killed.** Tonelift saw the lost connection within 6 ms and exited with status 1.
+  `Restart=on-failure` started it again 3.06 s later: one sink, routed again, back on the
+  headphones, `NRestarts=1`, no loop.
+- **A2, device gone while routed.** Tonelift moved its output to **HDMI3** (first in the list,
+  lowest priority), not to the higher-priority Speaker. It moved back when the headphones
+  returned.
+- **A3, Tonelift frozen (SIGSTOP), so only WirePlumber acted.** WirePlumber moved Tonelift's output
+  stream to HDMI1, then to the Speaker as soon as it appeared, then back to the headphones
+  when they returned (they are still its `target.object`). WirePlumber never changed the
+  default. Once Tonelift ran again, its own move overrode WirePlumber's better choice.
+
+### Phase B: the real system
+
+| Scenario | Result | Recovery |
+|---|---|---|
+| B1: `systemctl --user restart pipewire.service` | **PASS** | one `tonelift_sink` again 0.65 s after the command |
+| B2: `kill -9` of the real PipeWire | **PASS** | one `tonelift_sink` again 0.63 s after the kill |
+| B3: headphones unplugged and plugged back (by hand, twice) | **FAIL** | while unplugged, Tonelift played to HDMI3, which has nothing connected; back on the headphones 147 ms after replugging |
+
+**B1.**
+- `PartOf` worked as designed: systemd stopped Tonelift first (SIGTERM, which handed the default
+  back), then pipewire-pulse, WirePlumber and PipeWire, started them all again, then Tonelift.
+- Tonelift waited 0.4 s for the headphones. `auto_null` existed for a moment but was not used.
+- One daemon, one sink, default `tonelift_sink` again, no restart loop.
+- pids before and after:
+
+  | | PipeWire | WirePlumber | pulse | Tonelift |
+  |---|---|---|---|---|
+  | before | 1016 | 1017 | 1018 | 68140 |
+  | after | 68472 | 68475 | 68477 | 68479 |
+
+- The audit log has the stop (`stopped (signal)`).
+
+**B2.**
+- systemd restarted PipeWire at once (`Restart=on-failure`), and that restart reached Tonelift
+  through `PartOf`.
+- Tonelift had also noticed the loss itself ("audio pipeline lost", exit status 1), within the
+  same 7 ms.
+- So Tonelift was brought back by `PartOf`, not by its own `Restart=` (`NRestarts=0`, no 3-second
+  pause).
+- One daemon, one sink, default `tonelift_sink`, no loop.
+- pids after: PipeWire 82016, WirePlumber 82017, pulse 82018, Tonelift 82019.
+- **The audit log has nothing for this:** losing PipeWire is only in the journal.
+
+**B3.**
+- Every jack change removed and recreated all four of the card's sinks. For 70-150 ms
+  Tonelift's output stream was not linked to any sink.
+- On unplugging, Tonelift moved its output to HDMI3 about 73 ms after the sinks were recreated.
+  The audit log records this as `source: daemon`. HDMI3's port is "not available", so
+  sound through Tonelift was silent until the headphones came back.
+- On replugging, Tonelift moved back to the headphones. Apps stayed on `tonelift_sink` throughout,
+  the default was never changed, and there were no duplicate sinks or daemons.
+- The run started with the headphones already unplugged. Tonelift waited its 10 s for them,
+  then started on the Speaker (the system default), which is correct.
+
+Journal, unplugging (B3):
+```
+16:34:08.802259 tonelift-daemon[87421]: output …HiFi__Headphones__sink -> …HiFi__HDMI3__sink
+16:34:22.748017 tonelift-daemon[87421]: output …HiFi__HDMI3__sink -> …HiFi__Headphones__sink
+```
+Journal, crash (B2):
+```
+16:31:39.133684 systemd: pipewire.service: Main process exited, code=killed, status=9/KILL
+16:31:39.147755 tonelift-daemon[81746]: audio pipeline lost: lost the connection to PipeWire: connection error
+16:31:39.153376 systemd: pipewire.service: Scheduled restart job immediately …, restart counter is at 1.
+16:31:39.154816 systemd: tonelift-rtest.service: Main process exited, code=exited, status=1/FAILURE
+16:31:39.160346 systemd: Started [systemd-run] …/tlift daemon.
+16:31:39.586026 tonelift-daemon[82019]: …HiFi__Headphones__sink appeared after 0.4s
+```
+
+### Scenario 3: WirePlumber versus Tonelift
+
+- **Apps' streams stayed on `tonelift_sink` in every case.** The default stays `tonelift_sink` while
+  power is on, so nothing moves them.
+- **WirePlumber does move Tonelift's output stream by itself** when its device goes away: to the
+  highest-priority device left. It moves it back when the device returns. Observed in
+  isolation with Tonelift frozen (A3). On the real system Tonelift moves first (within about 100 ms),
+  so WirePlumber's own move could not be seen there.
+- **WirePlumber did not change the default** in any scenario. Tonelift changed it only where it
+  should: handing it back on stop, and taking it again on start.
+- **Tonelift's own move is not needed, and today it is harmful.** It picks a worse device than
+  WirePlumber would (finding F1).
+- **No stream was duplicated, and none was left behind.**
+
+### Changes and rollback
+
+- Every Phase B run ended with a rollback: the test unit was stopped and the default set
+  back to the headphones.
+- Afterwards the default and remembered default were the headphones again, and the card's
+  profile was the headphones profile again.
+- These were byte-identical to the backups taken before: WirePlumber's `default-nodes`,
+  `default-routes` and `stream-properties`, the user's tlift settings, and the user's audit
+  log (26 lines).
+- WirePlumber wrote no `default-profile`: profile switches from the jack are not saved as
+  a user choice.
+- The private stack and every test unit were removed.
+- PipeWire runs with new pids since B2.
+
+### Findings
+
+**F1 (the FAIL): Tonelift's fallback device is chosen badly.**
+- *Root cause.* `follow_devices` -> `choose_output` uses the system default only if it is
+  a real device. While routed, the default is `tonelift_sink`, so the fallback is the first
+  sink in `pactl`'s list. Here that is HDMI3: present, but with nothing connected.
+- *Ignored information.* Port availability and `priority.session`, which WirePlumber uses.
+- *Effect.* While the headphones are unplugged, audio through Tonelift is silent instead of
+  coming from the speaker.
+- *Proposed fix, not made: stop moving the output stream when the chosen device goes
+  away.* Let WirePlumber relocate it, as observed in A3, and keep only the move back to the
+  chosen device and the move off `auto_null`.
+- *Alternative.* Choose by port availability, then `priority.session`.
+- *Either way.* Test it with a real unplug, as here.
+
+**F2: losing PipeWire is not in the audit log.**
+- The exit ("pipeline lost") and the start that follows are only in the journal.
+- Proposed: an audit entry when the daemon stops because the pipeline was lost, and one
+  when it starts.
+
+**F3: apps must reconnect themselves after PipeWire restarts.**
+- The test app (`pw-cat`) lost its stream in B1 and B2 and did not come back on its own.
+- Tonelift was ready again within 0.65 s, but whether sound resumes depends on each app.
+- Browsers and Discord were not tried.
+
+**F4: a jack change briefly disconnects Tonelift's output.**
+- The card recreates all its sinks, so Tonelift's output stream is unlinked for 70-150 ms.
+- Audio in that window is lost: about the same gap as any app on this card has.
+
+**F5: a daemon started by hand does not come back.**
+- Only the systemd unit restarts after PipeWire goes away (unchanged, documented).
+
+### Re-test after the fix (`7a04854`)
+
+| | |
+|---|---|
+| Code | commit `7a04854` |
+| Binary | SHA-256 `64a49136506a7aba83060cfeda92d88ffd848f73dca87961b96b3931733e8be1`, built from a clean worktree of `7a04854`; a build of HEAD gives the same hash |
+
+**The fix.**
+- F1: when the output device goes away, Tonelift no longer picks a replacement itself.
+  WirePlumber moves Tonelift's output stream, and Tonelift follows it. The audit log records that
+  move with `source: "session-manager"`, so it is not mistaken for Tonelift's own.
+- Tonelift places the stream itself only if it is still unlinked after 1.5 s. It then ranks
+  devices by port availability and priority, not by list order.
+- Moving back to the chosen device and leaving `auto_null` are unchanged.
+- F2: the audit log now records the daemon's start, and a stop caused by losing the
+  audio pipeline.
+
+**Isolated stack (A2 again).**
+- When the headphones went away, Tonelift's output went to the Speaker. That was WirePlumber's
+  choice; Tonelift followed and the audit log says `session-manager`.
+- It went back to the headphones when they returned.
+- Before the fix, Tonelift overrode this with HDMI3.
+
+**Real device (B3 again): PASS.** Unplugged and plugged twice. While unplugged:
+
+| | |
+|---|---|
+| Where Tonelift played | the Speaker |
+| When | 0.10-0.14 s after the card recreated its sinks |
+| Who moved it | WirePlumber; Tonelift followed (`session-manager`) |
+
+On replugging:
+
+| | |
+|---|---|
+| Where Tonelift played | the headphones again |
+| When | about 0.13 s after the profile switch |
+| Who moved it | Tonelift (`daemon`) |
+
+Apps stayed on `tonelift_sink`, the default was never changed, and there were no duplicate
+sinks or daemons. Afterwards everything was byte-identical to the baseline taken just
+before the run: the default, the card profile, WirePlumber's three state files, the
+user's tlift settings and audit log.
+
+Audit log of the re-test:
+```
+09:46:15.298 start   -> Headphones                    by daemon
+09:46:27.143 output  Headphones -> Speaker            by session-manager
+09:46:38.302 output  Speaker -> Headphones            by daemon
+09:46:48.209 output  Headphones -> Speaker            by session-manager
+09:46:59.020 output  Speaker -> Headphones            by daemon
+```
+
+**Not re-run with `7a04854`.**
+- B1 and B2: that code was not changed.
+- A reboot.
+
+**Test footprint found and fixed.** `tools/release-checks/realtime.sh` and the lifecycle
+test played with `pw-play` without `state.restore-props=false`. WirePlumber therefore
+rewrote its existing `pw-play` record in `stream-properties`: same values, field order
+changed. Both now pass the property.
+
+### Still open
+
+- F3 above (apps reconnecting after a PipeWire restart).
+- Other cards: USB, Bluetooth, and real 5.1/7.1 devices.
+- Real apps reconnecting after a PipeWire restart.
+- Several devices changing at once.
+- Long runs: hours or days.
+- Lingering users.
