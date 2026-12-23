@@ -295,6 +295,58 @@ pub fn reset_volumes() -> Result<()> {
     bail!("Tonelift's sink did not appear in pipewire-pulse")
 }
 
+/// The PipeWire node id of a sink (not pactl's index), for metadata keyed by node.
+pub fn sink_node_id(name: &str) -> Result<Option<u32>> {
+    Ok(list_sinks_raw()?
+        .iter()
+        .find(|s| s["name"].as_str() == Some(name))
+        .and_then(|s| s["properties"]["object.id"].as_str().and_then(|v| v.parse().ok())))
+}
+
+/// Turns a smart filter on or off through WirePlumber's "filters" metadata, which the
+/// session manager watches: apps' streams are moved into the filter or out of it.
+pub fn set_filter_disabled(node: u32, disabled: bool) -> Result<()> {
+    pw_metadata(&["-n", "filters", &node.to_string(), "filter.smart.disabled", if disabled { "true" } else { "false" }])
+}
+
+/// Removes what Tonelift put in the "filters" metadata for `node`, so nothing is left for a
+/// later node that gets the same id.
+pub fn clear_filter_metadata(node: u32) -> Result<()> {
+    pw_metadata(&["-n", "filters", "-d", &node.to_string(), "filter.smart.disabled"])
+}
+
+/// Removes "filter.smart.disabled" entries left for nodes that no longer exist (a Tonelift
+/// that crashed could not remove its own), so a later filter that gets the same id is not
+/// switched off by them.
+pub fn clear_stale_filter_metadata() -> Result<()> {
+    let meta = Command::new("pw-metadata").args(["-n", "filters"]).output().context("cannot run pw-metadata")?;
+    let ids: Vec<u32> = String::from_utf8_lossy(&meta.stdout)
+        .lines()
+        .filter(|l| l.contains("key:'filter.smart.disabled'"))
+        .filter_map(|l| l.split("id:").nth(1)?.split_whitespace().next()?.parse().ok())
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let nodes = Command::new("pw-cli").args(["ls", "Node"]).output().context("cannot run pw-cli")?;
+    let alive: Vec<u32> = String::from_utf8_lossy(&nodes.stdout)
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("id ")?.split(',').next()?.parse().ok())
+        .collect();
+    for id in ids.into_iter().filter(|i| !alive.contains(i)) {
+        clear_filter_metadata(id)?;
+    }
+    Ok(())
+}
+
+fn pw_metadata(args: &[&str]) -> Result<()> {
+    let out = Command::new("pw-metadata").args(args).output().context("cannot run pw-metadata")?;
+    if !out.status.success() {
+        bail!("pw-metadata {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(())
+}
+
 /// A sink with this name exists (Tonelift's own included).
 pub fn sink_exists(name: &str) -> Result<bool> {
     Ok(list_sinks_raw()?.iter().any(|s| s["name"].as_str() == Some(name)))

@@ -26,7 +26,7 @@ pub struct DaemonArgs {
     /// Follow the output device's channel layout again, forgetting --channels.
     #[arg(long = "auto_channels")]
     pub auto_channels: bool,
-    /// Leave the system default output alone (for testing).
+    /// Stay out of the system's audio path (for testing).
     #[arg(long = "no_route")]
     pub no_route: bool,
 }
@@ -219,7 +219,7 @@ pub fn status(follow: bool, format: Option<Format>, template: Option<&str>) -> R
     let up = st.uptime_secs;
     println!("Tonelift is running (pid {}, up {}h {:02}m {:02}s)", st.pid, up / 3600, up / 60 % 60, up % 60);
     let power = match (st.power, st.route) {
-        (_, false) => "not managing the default output (--no_route)",
+        (_, false) => "not in the system's audio path (--no_route)",
         (true, _) => "on: system audio goes through Tonelift",
         (false, _) => "off: audio goes straight to the device",
     };

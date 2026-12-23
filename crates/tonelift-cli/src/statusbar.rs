@@ -142,7 +142,7 @@ fn bar_text(s: Option<&Summary>, template: Option<&str>, escape: Escape) -> Stri
 fn details(s: Option<&Summary>, escape: Escape) -> String {
     let Some(s) = s else { return "Tonelift is not running".into() };
     let power = match (s.power, s.route) {
-        (_, false) => "not managing the default output",
+        (_, false) => "not in the audio path",
         (true, _) => "on",
         (false, _) => "off (audio goes straight to the device)",
     };
