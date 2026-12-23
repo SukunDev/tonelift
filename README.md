@@ -1,11 +1,25 @@
 # Tonelift
 
-> The command is `tlift`. **0.1.0-rc1 is a release candidate:** see
+> The command is `tlift`. **0.1.0-rc2 is a release candidate:** see
 > [docs/RELEASE.md](docs/RELEASE.md) for what was verified and what was not yet.
 
 An audio enhancer for Linux, ported to Rust from [FxSound](https://github.com/fxsound2/fxsound-app).
 The goal is a PipeWire daemon with an interactive terminal UI (mouse and keyboard). This is
 an independent port and is not affiliated with or endorsed by FxSound LLC.
+
+## Preview
+
+![Tonelift's terminal UI in the Pro view: effects, live spectrum, 10-band equalizer and advanced controls](assets/screenshots/tlift-pro.png)
+
+The Pro view, above, shows the effects, the spectrum of what Tonelift plays, the
+equalizer and the advanced controls. On a short terminal, or with `v`, the Lite view keeps
+the effects and the spectrum:
+
+![Tonelift's terminal UI in the Lite view](assets/screenshots/tlift-lite.png)
+
+Everything can be clicked, dragged and scrolled, or driven from the keyboard. The
+screenshots are of `tlift` 0.1.0-rc2 running for real (the Music preset, audio playing),
+rendered from the terminal.
 
 ## Status
 
@@ -33,6 +47,7 @@ packaging/       install.sh, uninstall.sh, dist.sh (release archive), systemd un
 docs/            INSTALL, STATUS-BAR, TROUBLESHOOTING, RELEASE
 tools/release-checks  realtime-vs-offline and systemd checks run before a release
 presets/         FxSound's 12 built-in presets
+assets/          screenshots used in this README
 ```
 
 ## The engine
