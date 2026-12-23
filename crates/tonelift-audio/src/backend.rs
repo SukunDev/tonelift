@@ -42,11 +42,18 @@ pub struct Config {
     pub latency_frames: u32,
     /// Channels of the virtual sink and of the processing.
     pub layout: ChannelLayout,
+    /// Run as a WirePlumber smart filter: the session manager puts Tonelift between apps
+    /// and the default device, which stays the default (so volume controls keep working
+    /// on it), and the output follows the default device. Otherwise the output plays to
+    /// `output` and the sink is an ordinary virtual device (used without routing).
+    pub smart_filter: bool,
+    /// For a smart filter: whether it starts enabled (power on).
+    pub filter_enabled: bool,
 }
 
 impl Config {
     pub fn new(output: String, layout: ChannelLayout) -> Self {
-        Config { output, sample_rate: 48000, latency_frames: 512, layout }
+        Config { output, sample_rate: 48000, latency_frames: 512, layout, smart_filter: false, filter_enabled: true }
     }
 }
 
@@ -246,10 +253,7 @@ fn run(
     let group = format!("tonelift-{}", std::process::id());
 
     // ---- Virtual sink: apps play into this --------------------------------------------
-    let capture = pw::stream::StreamRc::new(
-        core.clone(),
-        "tonelift-sink",
-        properties! {
+    let mut capture_props = properties! {
             "media.type" => "Audio",
             "media.class" => "Audio/Sink",
             "node.name" => sink_name(),
@@ -262,8 +266,13 @@ fn run(
             "application.name" => "Tonelift",
             // WirePlumber would otherwise restore volumes saved for an earlier layout.
             "state.restore-props" => "false",
-        },
-    )?;
+    };
+    if config.smart_filter {
+        capture_props.insert("filter.smart", "true");
+        capture_props.insert("filter.smart.name", sink_name());
+        capture_props.insert("filter.smart.disabled", if config.filter_enabled { "false" } else { "true" });
+    }
+    let capture = pw::stream::StreamRc::new(core.clone(), "tonelift-sink", capture_props)?;
     let cap_state = state.clone();
     let cap_stats = stats.clone();
     let _capture_listener = capture
@@ -312,10 +321,7 @@ fn run(
         .register()?;
 
     // ---- Output stream: plays processed audio on the real device ----------------------
-    let playback = pw::stream::StreamRc::new(
-        core.clone(),
-        "tonelift-output",
-        properties! {
+    let mut playback_props = properties! {
             "media.type" => "Audio",
             "media.category" => "Playback",
             "node.name" => output_stream_name(),
@@ -323,15 +329,19 @@ fn run(
             "node.latency" => latency.as_str(),
             "node.group" => group.as_str(),
             "node.link-group" => group.as_str(),
-            "target.object" => config.output.as_str(),
             "audio.channels" => channels.to_string().as_str(),
             "audio.position" => positions.as_str(),
             "stream.dont-remix" => "true",
             "state.restore-props" => "false",
             "state.restore-target" => "false",
             "application.name" => "Tonelift",
-        },
-    )?;
+    };
+    // A smart filter's output follows the default device (the session manager links it);
+    // otherwise it plays to the configured device.
+    if !config.smart_filter {
+        playback_props.insert("target.object", config.output.as_str());
+    }
+    let playback = pw::stream::StreamRc::new(core.clone(), "tonelift-output", playback_props)?;
     let play_state = state.clone();
     let play_stats = stats.clone();
     let _playback_listener = playback

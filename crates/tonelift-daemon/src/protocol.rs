@@ -237,7 +237,7 @@ pub struct Summary {
     pub power: bool,
     /// A/B compare is on: the effects are off.
     pub bypass: bool,
-    /// The daemon manages the default output (false with --no_route).
+    /// Tonelift is in the system's audio path as a smart filter (false with --no_route).
     pub route: bool,
     pub preset: String,
     pub modified: bool,
@@ -285,7 +285,8 @@ pub struct Status {
     pub output_description: String,
     #[serde(default)]
     pub output_short: String,
-    /// Whether the daemon manages the system default output (off with --no_route).
+    /// Whether Tonelift is in the system's audio path as a smart filter (off with
+    /// --no_route).
     pub route: bool,
     /// "stereo", "quad", "5.1" or "7.1".
     pub layout: String,

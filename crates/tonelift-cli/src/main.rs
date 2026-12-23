@@ -33,7 +33,7 @@ enum Command {
         /// Sink channels: 2, 4, 6 (5.1) or 8 (7.1). Default: follow the output device.
         #[arg(long)]
         channels: Option<usize>,
-        /// Leave the system default output alone (for testing).
+        /// Stay out of the system's audio path (for testing).
         #[arg(long = "no_route")]
         no_route: bool,
     },
@@ -95,7 +95,7 @@ enum Command {
         /// Sink channels: 2, 4, 6 (5.1) or 8 (7.1). Default: follow the output device.
         #[arg(long)]
         channels: Option<usize>,
-        /// Leave the system default output alone (tonelift_sink must be targeted explicitly).
+        /// Stay out of the system's audio path (tonelift_sink must be targeted explicitly).
         #[arg(long = "no_route")]
         no_route: bool,
         /// Stop after this many seconds.
@@ -177,7 +177,7 @@ fn run(
         layout.name(),
         layout.property(),
         session.output(),
-        if route { " (now the default output)" } else { "" }
+        if route { " (in the audio path as a smart filter)" } else { "" }
     );
 
     let mut stats = session.backend().stats().clone();

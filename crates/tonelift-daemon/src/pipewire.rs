@@ -168,6 +168,15 @@ impl Audio for PipeWireAudio {
         self.refresh_description(&sinks); // device names can change as devices come and go
         let recorded = self.session.output().to_string();
         let actual = devices::output_stream_sink().ok().flatten();
+        if self.session.route() {
+            // A smart filter's output is placed by the session manager (on the default
+            // device); Tonelift only follows where it went.
+            self.unlinked_since = None;
+            return match actual {
+                Some(a) if a != recorded && !devices::is_tonelift_sink(&a) => self.adopt(&a, &recorded, &sinks),
+                _ => None,
+            };
+        }
         let names: Vec<&str> = sinks.iter().map(|s| s.name.as_str()).collect();
         let ranked = devices::rank_outputs(&sinks);
         let decision = follow_devices(&names, &ranked, &recorded, actual.as_deref(), preferred);
@@ -177,22 +186,7 @@ impl Audio for PipeWireAudio {
         let (target, by) = match decision {
             Follow::Stay => return None,
             Follow::Move(t) => (t, Mover::Daemon),
-            Follow::Adopt(t) => {
-                // The session manager placed the stream; Tonelift only takes note.
-                return Some(OutputEvent {
-                    log: match self.session.adopt_output(&t) {
-                        Ok(rebuilt) => {
-                            if rebuilt {
-                                self.spectrum = self.session.take_spectrum();
-                            }
-                            self.refresh_description(&sinks);
-                            format!("output {recorded} -> {t} (moved by the session manager; Tonelift follows)")
-                        }
-                        Err(e) => format!("cannot follow the session manager to {t}: {e:#}"),
-                    },
-                    by: Mover::SessionManager,
-                });
-            }
+            Follow::Adopt(t) => return self.adopt(&t, &recorded, &sinks),
             Follow::Wait => {
                 // The device went away and the stream is not linked anywhere yet. The
                 // session manager normally places it within a fraction of a second, by
@@ -213,6 +207,26 @@ impl Audio for PipeWireAudio {
                 Err(e) => format!("cannot move to {target}: {e:#}"),
             },
             by,
+        })
+    }
+}
+
+impl PipeWireAudio {
+    /// The session manager placed the output stream on `target`; Tonelift takes note (and
+    /// rebuilds the sink if the device needs another layout).
+    fn adopt(&mut self, target: &str, recorded: &str, sinks: &[Sink]) -> Option<OutputEvent> {
+        Some(OutputEvent {
+            log: match self.session.adopt_output(target) {
+                Ok(rebuilt) => {
+                    if rebuilt {
+                        self.spectrum = self.session.take_spectrum();
+                    }
+                    self.refresh_description(sinks);
+                    format!("output {recorded} -> {target} (moved by the session manager; Tonelift follows)")
+                }
+                Err(e) => format!("cannot follow the session manager to {target}: {e:#}"),
+            },
+            by: Mover::SessionManager,
         })
     }
 }
@@ -319,7 +333,7 @@ pub struct DaemonOptions {
     pub channels: Option<usize>,
     /// Follow the device's layout, dropping a saved forced channel count.
     pub auto_channels: bool,
-    /// Manage the system default output (off for testing).
+    /// Be a smart filter in the system's audio path (off for testing).
     pub route: bool,
 }
 
@@ -346,7 +360,13 @@ pub fn run(opts: DaemonOptions) -> Result<()> {
     // Tonelift should play to, on device events, for a while.
     let events = devices::SinkEvents::start().map_err(|e| log(&format!("no device events ({e:#}); checking every 2s"))).ok();
     let explicit = opts.output.is_some();
-    let preferred = opts.output.or(saved.output.clone()).unwrap_or_default();
+    // With routing, Tonelift plays to the system default device (a device named on the
+    // command line becomes the default); the saved device only matters without routing.
+    let preferred = if opts.route {
+        opts.output.clone().unwrap_or_default()
+    } else {
+        opts.output.or(saved.output.clone()).unwrap_or_default()
+    };
     let since = std::time::Instant::now();
     let (sinks, timed_out) = wait_for_device(&preferred, device_wait(), events.as_ref())?;
     let has = |n: &str| sinks.iter().any(|s| s.name == n);
@@ -365,6 +385,9 @@ pub fn run(opts: DaemonOptions) -> Result<()> {
     }
     // An empty preference is only filled with a real device, never the placeholder.
     let preferred = if preferred.is_empty() && !devices::is_placeholder(&output) { output.clone() } else { preferred };
+    if opts.route && explicit {
+        devices::set_default_sink(&output)?;
+    }
 
     let mut engine = saved.sound.to_settings().map_err(anyhow::Error::msg)?;
     engine.power = true;
@@ -379,7 +402,7 @@ pub fn run(opts: DaemonOptions) -> Result<()> {
             info.layout,
             info.labels.join(" "),
             info.output,
-            if !opts.route { " (not routing)" } else if saved.power { " (default output)" } else { " (power off)" },
+            if !opts.route { " (not routing)" } else if saved.power { " (smart filter, on)" } else { " (smart filter, power off)" },
         ));
     }
 

@@ -112,8 +112,10 @@ Requirements: PipeWire with pipewire-pulse (`pactl`), and `clang` to build.
 cargo run --release
 ```
 
-The UI opens, starts Tonelift's daemon, and Tonelift becomes the system's default output, so
-everything you play goes through it. The audio runs in the daemon, not in the UI:
+The UI opens, starts Tonelift's daemon, and Tonelift steps into the system's audio path, so
+everything you play goes through it. Your output device stays the system default (Tonelift is a
+WirePlumber smart filter in front of it), so your volume keys and sliders keep working as
+usual. The audio runs in the daemon, not in the UI:
 closing the UI (`q`) leaves Tonelift running, and opening it again reconnects. `Q` stops Tonelift
 and hands audio back to your device. If the daemon is stopped or restarted while the UI
 is open, the UI says so and reconnects by itself.
@@ -176,8 +178,8 @@ echo '{"cmd":"power","on":false}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/toneli
 
 The requests are listed in `crates/tonelift-daemon/src/protocol.rs`. Only one daemon runs per
 socket (a lock file guarantees it, and a socket left by a crash is replaced). On
-`tlift stop`, SIGTERM or SIGINT it closes every connection, saves, hands the default output
-back, removes the sink and only then the socket.
+`tlift stop`, SIGTERM or SIGINT it closes every connection, saves, takes Tonelift out of the
+audio path, removes the sink and only then the socket.
 
 Tonelift's sink takes the output device's channel layout: stereo, quad, 5.1 or 7.1 (`--channels`
 forces one). Its channel positions copy the device's (5.1 devices name the surround pair

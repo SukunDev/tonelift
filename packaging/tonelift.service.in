@@ -20,7 +20,7 @@ Restart=on-failure
 RestartSec=3
 # Another tlift daemon is already running: not a failure worth retrying.
 RestartPreventExitStatus=73
-# On stop, Tonelift hands the default output back before exiting; give it time.
+# On stop, Tonelift takes itself out of the audio path before exiting; give it time.
 TimeoutStopSec=10
 NoNewPrivileges=yes
 UMask=0077

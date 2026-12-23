@@ -55,7 +55,7 @@ removable() {
 }
 echo "Uninstalling Tonelift ${version:-?} from $prefix"
 
-# Stop the daemon first: it hands the default output back to the device.
+# Stop the daemon first: it takes Tonelift out of the audio path.
 tlift="$prefix/bin/tlift"
 if [ -x "$tlift" ] && "$tlift" status --json >/dev/null 2>&1; then
     echo "Stopping Tonelift (audio goes straight to your device)..."

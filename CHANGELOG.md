@@ -2,6 +2,29 @@
 
 All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- **Tonelift is a WirePlumber smart filter instead of the default output.** Your device
+  stays the system default, and WirePlumber puts Tonelift between the apps and it. Before,
+  the system volume controlled Tonelift's own sink (kept at 100%), and the device's volume,
+  left wherever it was, capped everything: with the device at 30%, a 100% system volume
+  still sounded like 30%. Now the system volume works on the device as usual.
+- **Power on and off** enable and disable the filter (WirePlumber's `filters` metadata);
+  the default output is never changed. A crash can no longer leave Tonelift's sink as the
+  default.
+- **The output device is the system default device.** Choosing one in Tonelift (`o`,
+  `tlift set --output`, `tlift start --output`) makes it the default, and choosing one in
+  your desktop's sound settings moves Tonelift there too. The saved device is only used
+  with `--no_route`.
+- With `--no_route`, Tonelift is not a smart filter and plays to a chosen device, as before.
+
+### Fixed
+
+- Starting Tonelift hands the default back to the device if an older Tonelift left its sink
+  as the remembered default, and removes `filters` metadata left by a crashed one.
+
 ## 0.1.0-rc2 — 2026-12-23
 
 ### Changed

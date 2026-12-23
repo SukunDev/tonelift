@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Routing check: Tonelift on the REAL default output. Unlike the other checks this one changes
-# the system default output while it runs (to Tonelift and back), so whatever is playing goes
-# through Tonelift for a while. It uses neutral settings (no effects, flat EQ), a 1 kHz tone at
+# Routing check: Tonelift on the REAL default output. Unlike the other checks this one puts
+# Tonelift in the system's audio path (as a WirePlumber smart filter in front of the default
+# device), so whatever is playing goes through Tonelift for a while. The default output itself
+# must never change. It uses neutral settings (no effects, flat EQ), a 1 kHz tone at
 # -80 dBFS (practically inaudible) as the test signal, a throwaway config and socket, and
 # Tonelift's production sink name. It never restarts PipeWire or WirePlumber.
 #
 #   tools/release-checks/routing.sh [--yes]
 #
 # Checked: power on/off, tlift stop, a crash (SIGKILL) with power on, the next start with
-# power off and with power on, tlift restart; the default and WirePlumber's remembered
-# default before and after each step; that WirePlumber's saved defaults end unchanged.
+# power off and with power on, tlift restart; that the default and WirePlumber's remembered
+# default stay the device throughout; that no "filters" metadata is left after a stop; that WirePlumber's saved defaults end unchanged.
 # Any unexpected result stops the run and rolls back: tlift stop (or kill), then the
 # default goes back to the device that was the default before, and that is verified.
 set -u
@@ -126,8 +127,8 @@ echo "T1 power ON (tlift start)"
 "$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap after
-expect "default is Tonelift" "$(current_default)" tonelift_sink
-expect "configured is Tonelift" "$(configured_default)" tonelift_sink
+expect "default stays device" "$(short "$(current_default)")" device
+expect "configured stays device" "$(short "$(configured_default)")" device
 expect "app stream goes into Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
 expect "Tonelift plays to device" "$(short "$(stream_sink tonelift_output)")" device
 expect "one Tonelift sink" "$(tonelift_sinks)" 1
@@ -138,8 +139,8 @@ echo "T2 power OFF"
 "$TLIFT" set --power 0
 sleep 1.5
 snap after
-expect "default back to device" "$(short "$(current_default)")" device
-expect "configured back to device" "$(short "$(configured_default)")" device
+expect "default stays device" "$(short "$(current_default)")" device
+expect "configured stays device" "$(short "$(configured_default)")" device
 expect "app stream straight to device" "$(short "$(stream_sink "$TONE_PID")")" device
 expect "Tonelift sink still there (daemon running)" "$(tonelift_sinks)" 1
 python3 -c "import sys; sys.exit(0 if float('$(hp_rms)')>1e-6 else 1)" && echo "  ok   audio reaches device" || { echo "  FAIL no audio on device"; FAILED=1; }
@@ -149,7 +150,7 @@ echo "T2b power ON again (toggle)"
 "$TLIFT" set --toggle_power
 sleep 1.5
 snap after
-expect "default is Tonelift" "$(current_default)" tonelift_sink
+expect "default stays device" "$(short "$(current_default)")" device
 expect "app stream back into Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
@@ -174,15 +175,15 @@ echo "T4 crash with power ON"
 "$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap running
-expect "default is Tonelift" "$(current_default)" tonelift_sink
+expect "default stays device" "$(short "$(current_default)")" device
 P=$(daemon_pid)
 kill -9 "$P"
 sleep 2
 snap "after SIGKILL"
 expect "no orphan Tonelift sink" "$(tonelift_sinks)" 0
-expect "WirePlumber fell back to device" "$(short "$(current_default)")" device
+expect "default stays device" "$(short "$(current_default)")" device
 expect "app stream moved to device" "$(short "$(stream_sink "$TONE_PID")")" device
-echo "  note configured default left by the crash: $(short "$(configured_default)") (Tonelift could not hand it back)"
+expect "configured stays device after the crash" "$(short "$(configured_default)")" device
 reaches_hp
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
@@ -191,8 +192,8 @@ set_power false
 "$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap after
-expect "default stays device (stale default handed back)" "$(short "$(current_default)")" device
-expect "configured repaired to device" "$(short "$(configured_default)")" device
+expect "default stays device" "$(short "$(current_default)")" device
+expect "configured stays device" "$(short "$(configured_default)")" device
 expect "app stream not captured by Tonelift" "$(short "$(stream_sink "$TONE_PID")")" device
 reaches_hp
 [ $FAILED = 0 ] || { rollback; exit 1; }
@@ -207,7 +208,7 @@ expect "no orphan Tonelift sink" "$(tonelift_sinks)" 0
 "$TLIFT" start --output "$H" | sed 's/^/  /'
 sleep 1.5
 snap recovered
-expect "default is Tonelift again" "$(current_default)" tonelift_sink
+expect "default stays device" "$(short "$(current_default)")" device
 expect "app stream back into Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
 flows_through_tonelift
 [ $FAILED = 0 ] || { rollback; exit 1; }
@@ -219,7 +220,7 @@ sleep 1.5
 snap restarted
 P2=$(daemon_pid)
 [ "$P1" != "$P2" ] && echo "  ok   new daemon ($P1 -> $P2)" || { echo "  FAIL same pid"; FAILED=1; }
-expect "default is Tonelift" "$(current_default)" tonelift_sink
+expect "default stays device" "$(short "$(current_default)")" device
 expect "one Tonelift sink" "$(tonelift_sinks)" 1
 expect "app stream into the new Tonelift" "$(stream_sink "$TONE_PID")" tonelift_sink
 expect "Tonelift plays to device" "$(short "$(stream_sink tonelift_output)")" device
@@ -235,6 +236,7 @@ snap final
 expect "default restored" "$(short "$(current_default)")" device
 expect "configured restored" "$(short "$(configured_default)")" device
 expect "no Tonelift sink" "$(tonelift_sinks)" 0
+expect "no filters metadata left" "$(pw-metadata -n filters 2>/dev/null | grep -c "filter.smart" || true)" 0
 [ $FAILED = 0 ] || { rollback; exit 1; }
 
 
