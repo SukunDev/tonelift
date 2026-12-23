@@ -114,8 +114,11 @@ fn install_upgrade_uninstall_keep_user_files() {
     let unit = std::fs::read_to_string(local.join("share/systemd/user/tonelift.service")).unwrap();
     assert!(unit.contains(&format!("ExecStart={}/bin/tlift daemon", local.display())), "{unit}");
     assert!(unit.contains("RestartPreventExitStatus=73") && !unit.contains('@'), "{unit}");
-    for doc in ["README.md", "CHANGELOG.md", "INSTALL.md", "TROUBLESHOOTING.md", "STATUS-BAR.md", "RELEASE.md"] {
-        assert!(local.join("share/doc/tonelift").join(doc).exists(), "{doc}");
+    // Every doc this source tree has is installed (docs/ lives on the development branch only).
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for doc in ["README.md", "CHANGELOG.md", "docs/INSTALL.md", "docs/TROUBLESHOOTING.md", "docs/STATUS-BAR.md", "docs/RELEASE.md"] {
+        let name = Path::new(doc).file_name().unwrap();
+        assert_eq!(local.join("share/doc/tonelift").join(name).exists(), src.join(doc).exists(), "{doc}");
     }
     assert!(local.join("share/licenses/tonelift/LICENSE").exists());
     let manifest = local.join("share/tonelift/installed-files");

@@ -52,9 +52,9 @@ if [ "$(id -u)" = 0 ] && [ -z "$destdir" ] && [ "$prefix" = "$HOME/.local" ]; th
 fi
 
 # ---- the files to install ----------------------------------------------------------
-# A release archive has bin/ and docs/ next to this script; a source tree has them in
-# target/ and docs/ one level up.
-if [ -d "$here/docs" ]; then root=$here; else root=$(cd "$here/.." && pwd); fi
+# A release archive has bin/, LICENSE and (when it ships them) docs/ next to this script;
+# a source tree has them in target/ and docs/ one level up. Docs that are missing are skipped.
+if [ -f "$here/LICENSE" ]; then root=$here; else root=$(cd "$here/.." && pwd); fi
 if [ -z "$binary" ]; then
     if [ -x "$here/bin/tlift" ]; then
         binary="$here/bin/tlift"
