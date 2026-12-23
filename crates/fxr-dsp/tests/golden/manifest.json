@@ -1,0 +1,307 @@
+{
+  "inputs": {
+    "level_44100_2ch_16s": "93b0343f9085a1e3833d765582d0e675d3ce2f4d09db0e68df8337b048cb551b",
+    "level_48000_1ch_16s": "a285c6cf53b8be63987f5d9240a915ae4abeea9f0d23f0e98e80253e70aa2361",
+    "level_48000_2ch_16s": "69c874748de6c69c58e4a6a7ff223110b51447eca0c5f87e3f26cb29b8239c43",
+    "level_48000_6ch_16s": "9fc33cf1338a690ee6f694ff13c37451dc4bd4bd7c98fccd18434d71f4af212a",
+    "music_16000_2ch_3s": "d158c2f7c3169e4a124b2a727303b9865894e43205241d2b0e3453a4438c633c",
+    "music_176400_2ch_3s": "fa93882fa153852078bfe0eae09a57413ba20a19ecabe296fadb1bb411d841b2",
+    "music_192000_2ch_2s": "0a0a58056a10b0b211bcebc4ce7ea7c0fe0cf2d230c4d2de24b2e1aad175d0a1",
+    "music_192000_2ch_3s": "2a445b7f41de606f480eb7181764969dc57506e1051fe29a19eab0cfaedd6a7c",
+    "music_22050_2ch_3s": "b6da1bcc96d50898bd2f09710a24acc0178449d054312b803fa8f466e01f6578",
+    "music_32000_2ch_3s": "19019361fdd3e8ca4a3a23b99821d673ab819208622f8871e3e54b896f6cfd3c",
+    "music_44100_2ch_4s": "c5f8d17ed51c757ed89c5b5a896a0f9616838948b73f935fb6084c996310b00d",
+    "music_48000_1ch_3s": "c219795c172f3d32970bb4e8379672c557574f886e4eff2d0531a4790a2d0c8a",
+    "music_48000_2ch_3s": "468685c6d3afa0b92bfd04ada50ebc0bf2ec3d8f024c0dd6b1de054caee90d6d",
+    "music_48000_3ch_3s": "6752acc30ec7dc1662c019bff95b813c4efd1798370605abb64f7ab2b6c68ef2",
+    "music_48000_4ch_3s": "20a3ce541f997df69818e3a545e9c37487cb60255064b910d1d0955d7a0331e1",
+    "music_48000_6ch_3s": "ae5bed2b0188a0c97b0efcd2b41aabb9774fb28fdd15f6492542a6ce8809d993",
+    "music_48000_8ch_3s": "402c5fb4642788aea398ab3160b7141eb0d8788f802f1fde0285b7011acb1b0f",
+    "music_8000_2ch_3s": "c718a61e59dae191c7e5c8f66555e5c7b87fa3a72f4686f818c266a88dca2eae",
+    "music_88200_2ch_3s": "d7a0694a3c5a8d1d47f4e3d93e3abce6df7804d62a7c6e4b33c9b31cb70f87ab",
+    "music_96000_1ch_3s": "ae6e5da40c535788a60936684124b5afb082c4e52d92b2830b193afd51ec35a4",
+    "music_96000_2ch_3s": "0daf3eb1bad0b83ee13b9e5220a20cb2647bed3f9b564f3b8f99d8b7bda51679",
+    "music_96000_8ch_2s": "2df50f717572f3753574fd74b94337adca23b3d5d3b68c5b679759dbafcce3cb",
+    "sparse_48000_6ch_3s": "e90d747107ac4fca7e0b876b5aacd85474d9488ffe8760f418d6c782be0f1613",
+    "sparse_48000_8ch_3s": "863b8bd848af89e713d96e00e7710289f4807aa54778c36dd261138239c63329"
+  },
+  "reference": "FxSound engine (dsp/), built by tools/fxsound-ref",
+  "scenarios": {
+    "all": {
+      "sha256": "bc6305cb2caed7b102e01b04d64d27998b149f0edebe1290d8f59bf046be21ca",
+      "signal": "music_44100_2ch_4s"
+    },
+    "amb1": {
+      "sha256": "9d0aa2ffaa4aced43f555d670c5d0a1065d5a273cc47a4f564ed200f21840f4d",
+      "signal": "music_44100_2ch_4s"
+    },
+    "amb10": {
+      "sha256": "01f5a7df5a5d85b0a04ea0aa96bf23b948532960f184f1b1e4b1aeb105fc0815",
+      "signal": "music_44100_2ch_4s"
+    },
+    "amb2": {
+      "sha256": "13eb107a0e6a737166eda2c456fbd03de390faae56f6f1789df89d4985af2d84",
+      "signal": "music_44100_2ch_4s"
+    },
+    "amb3": {
+      "sha256": "7e65fdc45068e00d4682180c214e0873e1bf56d75ad6a8b0f52326226672d069",
+      "signal": "music_44100_2ch_4s"
+    },
+    "amb5": {
+      "sha256": "b7959995bac64d878f59a736521e3159c10a9d659b0e5f41d77d9dfe0524df2b",
+      "signal": "music_44100_2ch_4s"
+    },
+    "bands15": {
+      "sha256": "7abad171836921f7df063f8335eabcf74612b09869b982d23c81fb769f4bef76",
+      "signal": "music_48000_2ch_3s"
+    },
+    "bands20": {
+      "sha256": "c39997205504ef237d299d545063bd54b1a072c9f9f3aa2463c21bdfcecd8497",
+      "signal": "music_48000_2ch_3s"
+    },
+    "bands31": {
+      "sha256": "03e3687f26a5ad82893192ab2ea2197a4e5b0a9fdfee09488b4c0824409a46e2",
+      "signal": "music_48000_2ch_3s"
+    },
+    "bands31_32000": {
+      "sha256": "bec1b44b0f6e481f45491a041ccbcd4f0d9afc012e07da313f2e86af911b3ec2",
+      "signal": "music_32000_2ch_3s"
+    },
+    "bands31_q2_all": {
+      "sha256": "5758d99dce0a8994e60d265b1a3efc97341c9bbb833aa6aa3014925448e573a3",
+      "signal": "music_48000_2ch_3s"
+    },
+    "bands5": {
+      "sha256": "d18d307496c07de51631c6d5f79e31381d54e91115336238880a74025e9fdeb3",
+      "signal": "music_48000_2ch_3s"
+    },
+    "bass10": {
+      "sha256": "0e88a76f73cb02abed16d371e87aefcbed6c5eaeb617ed2edde556a6d83bc4c1",
+      "signal": "music_44100_2ch_4s"
+    },
+    "bass5": {
+      "sha256": "b47a44e3cba1cdb2b85cd145eb93b32c14f6ea2f5a6aec5aa58334124ac3c278",
+      "signal": "music_44100_2ch_4s"
+    },
+    "ch3_all": {
+      "sha256": "6752acc30ec7dc1662c019bff95b813c4efd1798370605abb64f7ab2b6c68ef2",
+      "signal": "music_48000_3ch_3s"
+    },
+    "custom_freqs": {
+      "sha256": "72e4b61870a55a4a7dfa16c88e2e3f4d9741ed7242029598767f02539b52db9f",
+      "signal": "music_48000_2ch_3s"
+    },
+    "custom_freqs_extreme": {
+      "sha256": "2b751c7352a5b0ba2a70f8abc87eff9e05934d59a89b4bc93b42445b9506119a",
+      "signal": "music_48000_2ch_3s"
+    },
+    "dyn0_hot": {
+      "sha256": "69f4764d8d5220e017684585a6e01f7a534fd150b2371aaf6cd5bb66f349bd6a",
+      "signal": "music_44100_2ch_4s"
+    },
+    "dyn10": {
+      "sha256": "d95365399f1f2e0c42ec3a087793904164b7b0cf31ab4b42da8fa13fecfc6c01",
+      "signal": "music_44100_2ch_4s"
+    },
+    "dyn3": {
+      "sha256": "3f6b6df561f6ba6a9003b88dd43122a32123969381d4ac288763effc3d04473c",
+      "signal": "music_44100_2ch_4s"
+    },
+    "dyn5": {
+      "sha256": "b5ccf7aa4d23bc65a48df6cc036f1808b2567b7f8b2e4c552cd9ca0bea83d41d",
+      "signal": "music_44100_2ch_4s"
+    },
+    "eq_gains": {
+      "sha256": "eede762bd8aa15457d7293d1a9d99c76d032c4c66a4eb69659c9ef7c1dcb35a8",
+      "signal": "music_44100_2ch_4s"
+    },
+    "eq_gains_q3": {
+      "sha256": "93d769a57198cba21e56b8dd4f700d2608915e11d858505cf8903e26b6f14a22",
+      "signal": "music_44100_2ch_4s"
+    },
+    "eq_off": {
+      "sha256": "6a8b1ddbfb98f86aeb0b0d895bc830f2a3b7c90e6f349c1d42a6e964264a54de",
+      "signal": "music_44100_2ch_4s"
+    },
+    "fid10": {
+      "sha256": "d406c0137d991e045eb28041a89be77f46c883f948540d81f6357e3f044805c4",
+      "signal": "music_44100_2ch_4s"
+    },
+    "fid5": {
+      "sha256": "6a8b1ddbfb98f86aeb0b0d895bc830f2a3b7c90e6f349c1d42a6e964264a54de",
+      "signal": "music_44100_2ch_4s"
+    },
+    "fractional": {
+      "sha256": "716ee55a59f6e751a0267688c2541a5f627980a504a1afb39cad661c1fe29dc6",
+      "signal": "music_44100_2ch_4s"
+    },
+    "frames_20000": {
+      "sha256": "559e9ab872eb33d8e6c3da783ef803bc9694330c97ecd109418898ba456f45d9",
+      "signal": "music_48000_2ch_3s"
+    },
+    "frames_512": {
+      "sha256": "dd22f67719d8091b65202d8881409e726cc79a4b1a1b52100ebb8e845adf6d30",
+      "signal": "music_48000_2ch_3s"
+    },
+    "mg_bal_a": {
+      "sha256": "b8396c670cda3477b36f7486af60fd0d18dbd2adf0807cbd95c442e8f4e639f0",
+      "signal": "music_44100_2ch_4s"
+    },
+    "mg_bal_b": {
+      "sha256": "11e86b53b1b7c00e0693514100e782ab2290f6e78300c9abe35ac1ddddc72778",
+      "signal": "music_44100_2ch_4s"
+    },
+    "mono_96000": {
+      "sha256": "1a2ea2d1214524d27705384fb02e237a7b807136e87f95f0078a128085e8831d",
+      "signal": "music_96000_1ch_3s"
+    },
+    "mono_all": {
+      "sha256": "437e3c8a54336deba784d82d3887d5ffed59b3b8e550804e45324a47e6bb9cf0",
+      "signal": "music_48000_1ch_3s"
+    },
+    "mono_amb10": {
+      "sha256": "d7c93a874e8a788f84a82cd3f92ea5de6ebe90c630bb405f9bf939dea3dd2462",
+      "signal": "music_48000_1ch_3s"
+    },
+    "mono_bass10": {
+      "sha256": "1ee105e0e4545bdc98e5ba58011c64f777770a27e92688f971ff9091465a74ad",
+      "signal": "music_48000_1ch_3s"
+    },
+    "mono_dyn10": {
+      "sha256": "a2b0a0242d3a6a9a8599356ea0eff7fe40572c243b5f6c2b660f92cea8a3fb19",
+      "signal": "music_48000_1ch_3s"
+    },
+    "mono_fid10": {
+      "sha256": "8db50072d6b282df46013f23913eb3d66a2526c7c26cfbf894712dc4cb5e7fc8",
+      "signal": "music_48000_1ch_3s"
+    },
+    "mono_sur10": {
+      "sha256": "35cbdc2763960afdae691c8363c16e67182725ebd77b01c40d38e5be9f1093d7",
+      "signal": "music_48000_1ch_3s"
+    },
+    "mono_vl2": {
+      "sha256": "509eac9de0896a03ae21d9d90463b677f49d4a48e58c60c82b6993869b078a9d",
+      "signal": "level_48000_1ch_16s"
+    },
+    "neutral": {
+      "sha256": "7e65fdc45068e00d4682180c214e0873e1bf56d75ad6a8b0f52326226672d069",
+      "signal": "music_44100_2ch_4s"
+    },
+    "norm_m12": {
+      "sha256": "53f1e7631e7f8851fa98f80a80dd57a90f47773c562be8666b45f7953344309f",
+      "signal": "music_44100_2ch_4s"
+    },
+    "power_off": {
+      "sha256": "8cded7db8d10e05cc183031e03669ce2a4d4aa5251c059e29bcabec1c5363edb",
+      "signal": "music_44100_2ch_4s"
+    },
+    "quad_all": {
+      "sha256": "a7d06d500619269ecda5827fa83445ac3074d0ea2334bb2bb5cb540e5b29045b",
+      "signal": "music_48000_4ch_3s"
+    },
+    "rate_16000": {
+      "sha256": "12c01666e8a8dbf37c1ab707e59add1106b83349748db38a09857d9b7bf17f4e",
+      "signal": "music_16000_2ch_3s"
+    },
+    "rate_176400": {
+      "sha256": "d729d524e251faddeca66a7a7200d04ee0a179a2707b91ce68a1bdb4ce5b3deb",
+      "signal": "music_176400_2ch_3s"
+    },
+    "rate_192000": {
+      "sha256": "95c0356179fae373e673114b9801f5cb8e81ab02c5d5f9c8dac2577d726ec89e",
+      "signal": "music_192000_2ch_3s"
+    },
+    "rate_192000_odd_buffer": {
+      "sha256": "29318f03bb4540f809540a080052a2620716b620a16346390257fe922a74cf2a",
+      "signal": "music_192000_2ch_2s"
+    },
+    "rate_22050": {
+      "sha256": "a384a8066ab87d0f5434fd3bf68928a2a3a11a03da061e8bdc66252faf1cd913",
+      "signal": "music_22050_2ch_3s"
+    },
+    "rate_32000": {
+      "sha256": "21bf937ede80115a7ac65ba2c9bed629bd32415f0b168f5f280b278d6f4970db",
+      "signal": "music_32000_2ch_3s"
+    },
+    "rate_48000": {
+      "sha256": "d8695441d8a4b283900f7b5857042d267ccf13702e0f2250c04f6088b37101ab",
+      "signal": "music_48000_2ch_3s"
+    },
+    "rate_8000_unsupported": {
+      "sha256": "c718a61e59dae191c7e5c8f66555e5c7b87fa3a72f4686f818c266a88dca2eae",
+      "signal": "music_8000_2ch_3s"
+    },
+    "rate_88200": {
+      "sha256": "34b235c6a97348d1175388d646f7c5369d6368b7003f75bc28ef040f752ff20c",
+      "signal": "music_88200_2ch_3s"
+    },
+    "rate_96000": {
+      "sha256": "3f81a99ab236cc4b533cdd13b30b2a5cd031fd512f1b9712827a69fea11d2ee9",
+      "signal": "music_96000_2ch_3s"
+    },
+    "rate_96000_odd_buffer": {
+      "sha256": "004a805354f18ac410c2d2e97eddb5a7adf3205f4e967847d509601efb690394",
+      "signal": "music_96000_2ch_3s"
+    },
+    "sur10": {
+      "sha256": "c65e902fba2209836bbeb51843f1882896b13c7c3e319f7fa2f4b6a74a757cc1",
+      "signal": "music_44100_2ch_4s"
+    },
+    "sur5": {
+      "sha256": "adc99e897e592471b13c91e662ed1d8e299297fd64b2823bd3790d6d27edd08b",
+      "signal": "music_44100_2ch_4s"
+    },
+    "surround51_all": {
+      "sha256": "7a4d8f737c766fe39e9b3da3c0d152800d0b84ce0fbc6531ee435567bb424bce",
+      "signal": "music_48000_6ch_3s"
+    },
+    "surround51_eq": {
+      "sha256": "3d179283d18594749cdb467c4f0e3c9b61ebe3f5a344631c541c7e205d938a1f",
+      "signal": "music_48000_6ch_3s"
+    },
+    "surround51_low_bands": {
+      "sha256": "ea036ddd8276d455f8d4507b63f075e1db8d8492290692243252a03224db5cdf",
+      "signal": "music_48000_6ch_3s"
+    },
+    "surround51_power_off": {
+      "sha256": "d0a1504cf563fa184feae04fb2127030b5c9c540522b61f70d1ad77070f33183",
+      "signal": "music_48000_6ch_3s"
+    },
+    "surround51_sparse": {
+      "sha256": "259631ddfa54e62ba8fd487757e119dd1a569e0b0e0f49a14623587dd594998d",
+      "signal": "sparse_48000_6ch_3s"
+    },
+    "surround51_vl2": {
+      "sha256": "deedb247d0be4c08710aa3d2e749f3011adabece381374211c7b7e0c3d3b6245",
+      "signal": "level_48000_6ch_16s"
+    },
+    "surround71_96000": {
+      "sha256": "a2736f057ca3bdb396a03301c26d3321967612ea662a9b677ad3f7fef63da44e",
+      "signal": "music_96000_8ch_2s"
+    },
+    "surround71_all": {
+      "sha256": "d682e074e1ef037b9286ea992ffc52185288dea5937c9d32b473afe28eb2476d",
+      "signal": "music_48000_8ch_3s"
+    },
+    "surround71_bands31": {
+      "sha256": "2aab5e9b16ab1b369ee5cc35834b6c37698e95ec9c02e78975ca11403bdfddf3",
+      "signal": "music_48000_8ch_3s"
+    },
+    "surround71_sparse": {
+      "sha256": "cf8d6db68d75d9ead03df71d18c200290af8b2011c5d504f8c5275031a57e9bf",
+      "signal": "sparse_48000_8ch_3s"
+    },
+    "vl2": {
+      "sha256": "876968b82c07b28e2ad679d8e2e653c64c302a0a7b585c736af49cc40d571e75",
+      "signal": "level_44100_2ch_16s"
+    },
+    "vl2_48000": {
+      "sha256": "791ede8e5a36a80d62891677ff3875a303e68d602139a68610cedda37d325961",
+      "signal": "level_48000_2ch_16s"
+    },
+    "vl4": {
+      "sha256": "16f5ce6addfc74378384d7b902bf0fbdb1bac7e971af13ff66fcd69ca1695016",
+      "signal": "level_44100_2ch_16s"
+    }
+  }
+}
