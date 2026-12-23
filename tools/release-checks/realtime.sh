@@ -42,7 +42,7 @@ T
     timeout 6 parecord -d fxr_rtcheck.monitor --format=float32le --rate=48000 --channels="$ch" --channel-map="$map" \
         --file-format=wav "$work/rec.wav" 2>/dev/null &
     sleep 0.5
-    pw-play --target fxr_sink_rtcheck "$work/in.wav"
+    pw-play -P state.restore-props=false --target fxr_sink_rtcheck "$work/in.wav"
     sleep 1.5
     wait || true
     "$fxr" stop >/dev/null

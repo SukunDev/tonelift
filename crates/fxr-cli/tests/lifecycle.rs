@@ -231,7 +231,7 @@ fn daemon_lifecycle_on_pipewire() {
     env.ok(&["set", "--output", &env.null("rear51")]);
     let wav = env.dir.path().join("tone.wav");
     tone(&wav, 6);
-    let player = Command::new("pw-play").arg("--target").arg(env.sink()).arg(&wav).spawn();
+    let player = Command::new("pw-play").args(["-P", "state.restore-props=false", "--target"]).arg(env.sink()).arg(&wav).spawn();
     if let Ok(mut player) = player {
         let mut heard = false;
         let since = Instant::now();
