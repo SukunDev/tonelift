@@ -29,6 +29,9 @@ use anyhow::{Context, Result, bail};
 use fxr_dsp::Settings;
 use fxr_dsp::preset::Preset;
 
+use serde_json::{Value, json};
+
+use crate::audit::{Audit, ClientInfo, sound_diff};
 use crate::protocol::{Device, PROTOCOL_VERSION, Reply, Request, Response, Sound, State, Status, Summary, same_sound};
 use crate::spectrum::{Analyzer, History};
 use crate::store::{Saved, Store};
@@ -41,8 +44,9 @@ const MAX_SPECTRUM_BANDS: usize = 512;
 const TICK: Duration = Duration::from_millis(20);
 /// Changes are written to disk this long after the last one.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
-/// How often the audio side checks on its devices.
-const POLL_EVERY: Duration = Duration::from_secs(2);
+/// Sound changes (slider drags) are written to the audit log once they have been still
+/// this long, as one entry from the first old value to the last new one.
+const SOUND_SETTLE: Duration = Duration::from_secs(1);
 
 /// Live readings of the audio pipeline.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -77,8 +81,9 @@ pub trait Audio {
     fn devices(&self) -> Result<Vec<Device>>;
     /// Hands every processed sample (front-pair mono) since the last call to `sink`.
     fn drain_spectrum(&mut self, sink: &mut dyn FnMut(f32));
-    /// Called every couple of seconds to look after devices. `preferred` is the output
-    /// the user chose. Returns a line for the log when something changed.
+    /// Called on every turn of the daemon's loop (about 50 times a second) to look after
+    /// devices; it must return at once when nothing happened. `preferred` is the output
+    /// the user chose. Returns a line for the log when the output changed.
     fn poll(&mut self, preferred: &str) -> Option<String> {
         let _ = preferred;
         None
@@ -165,18 +170,6 @@ pub fn check_private_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The uid of the process at the other end of a connection.
-fn peer_uid(stream: &UnixStream) -> Option<u32> {
-    use std::os::fd::AsRawFd;
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: getsockopt writes at most `len` bytes into `cred`.
-    let r = unsafe {
-        libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len)
-    };
-    (r == 0).then_some(cred.uid)
-}
-
 /// Unix socket paths are limited to 107 bytes (sun_path).
 pub fn check_socket_path(path: &Path) -> Result<()> {
     use std::os::unix::ffi::OsStrExt;
@@ -215,6 +208,17 @@ struct Core<A: Audio> {
     started: Instant,
     /// `modified` for a revision: working it out reads the preset files.
     modified_cache: std::cell::Cell<Option<(u64, bool)>>,
+    audit: Audit,
+    /// A sound change still settling (a slider being dragged): who, and how it sounded
+    /// before the first move.
+    pending_sound: Option<PendingSound>,
+}
+
+struct PendingSound {
+    client: Arc<ClientInfo>,
+    before: Sound,
+    preset_before: String,
+    last: Instant,
 }
 
 impl<A: Audio> Core<A> {
@@ -334,6 +338,82 @@ impl<A: Audio> Core<A> {
         }
     }
 
+    /// Writes a settled sound change to the audit log (all of it, with `now`).
+    fn flush_sound(&mut self, now: bool) {
+        let settled = self.pending_sound.as_ref().is_some_and(|p| now || p.last.elapsed() >= SOUND_SETTLE);
+        if !settled {
+            return;
+        }
+        let p = self.pending_sound.take().expect("checked");
+        let after = Sound::from(&self.sound);
+        let mut diff = sound_diff(&p.before, &after);
+        if p.preset_before != self.preset {
+            diff.insert("preset".into(), json!([p.preset_before, self.preset]));
+        }
+        if diff.is_empty() {
+            return; // moved and put back: nothing changed
+        }
+        let old: serde_json::Map<String, Value> = diff.iter().map(|(k, v)| (k.clone(), v[0].clone())).collect();
+        let new: serde_json::Map<String, Value> = diff.iter().map(|(k, v)| (k.clone(), v[1].clone())).collect();
+        self.audit.record(&p.client, "sound", Value::Object(old), Value::Object(new), None);
+    }
+
+    /// Handles a request from `client`, writing changes (and refused changes) to the
+    /// audit log.
+    fn handle_from(&mut self, req: Request, client: &Arc<ClientInfo>) -> Result<Reply> {
+        // (change, old value, requested value) for requests that change something.
+        let change: Option<(&str, Value, Value)> = match &req {
+            Request::Power { on } => Some(("power", json!(self.power), json!(on))),
+            Request::Bypass { on } => Some(("bypass", json!(self.bypass), json!(on))),
+            Request::Output { sink } => Some(("output", json!(self.audio.info().output), json!(sink))),
+            Request::Channels { channels } => Some(("channels", json!(self.channels), json!(channels))),
+            Request::LoadPreset { name } => Some(("load_preset", json!(self.preset), json!(name))),
+            Request::SavePreset { name, overwrite } => {
+                Some(("save_preset", Value::Null, json!({ "name": name.trim(), "overwrite": overwrite })))
+            }
+            Request::DeletePreset { name } => Some(("delete_preset", json!(name), Value::Null)),
+            _ => None,
+        };
+        if let Request::Set { .. } = &req {
+            // Another client's drag in progress is written out first, as its own entry.
+            if self.pending_sound.as_ref().is_some_and(|p| p.client != *client) {
+                self.flush_sound(true);
+            }
+            let before = Sound::from(&self.sound);
+            let preset_before = self.preset.clone();
+            let result = self.handle(req);
+            match &result {
+                Ok(_) => {
+                    let p = self.pending_sound.get_or_insert_with(|| PendingSound {
+                        client: client.clone(),
+                        before,
+                        preset_before,
+                        last: Instant::now(),
+                    });
+                    p.last = Instant::now();
+                }
+                Err(e) => self.audit.record(client, "sound", Value::Null, Value::Null, Some(format!("{e:#}"))),
+            }
+            return result;
+        }
+        let result = self.handle(req);
+        if let Some((what, old, requested)) = change {
+            match &result {
+                Err(e) => self.audit.record(client, what, old, requested, Some(format!("{e:#}"))),
+                Ok(_) => {
+                    let new = match what {
+                        "load_preset" => json!(self.preset),
+                        _ => requested,
+                    };
+                    if old != new || what.ends_with("_preset") {
+                        self.audit.record(client, what, old, new, None);
+                    }
+                }
+            }
+        }
+        result
+    }
+
     fn handle(&mut self, req: Request) -> Result<Reply> {
         Ok(match req {
             Request::Hello => Reply::Hello { version: PROTOCOL_VERSION, pid: std::process::id() },
@@ -409,11 +489,14 @@ pub struct Startup {
     pub saved: Saved,
     /// The output the user prefers (the audio may already be on a fallback).
     pub preferred_output: String,
+    /// Where the audit log goes; None keeps no audit log.
+    pub audit_log: Option<PathBuf>,
 }
 
 struct Job {
     request: Request,
     reply: mpsc::Sender<Response>,
+    client: Arc<ClientInfo>,
 }
 
 /// Connections that are open, so shutdown can close them and wait for their threads.
@@ -442,6 +525,8 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
         unsaved_since: None,
         started: Instant::now(),
         modified_cache: Default::default(),
+        audit: Audit::start(startup.audit_log),
+        pending_sound: None,
     };
     core.apply_sound();
 
@@ -457,18 +542,19 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
     };
 
     log(&format!("listening on {}", bound.path().display()));
-    let mut last_poll = Instant::now();
+    let daemon = Arc::new(ClientInfo::daemon());
     // Status subscribers, and the summary they were last sent.
     let mut subscribers: Vec<mpsc::Sender<Response>> = Vec::new();
     let mut failure: Option<String> = None;
     let mut last_summary: Option<Summary> = None;
     loop {
         match rx.recv_timeout(TICK) {
-            Ok(Job { request: Request::Stop, .. }) => {
-                log("stop requested");
+            Ok(Job { request: Request::Stop, client, .. }) => {
+                log(&format!("stop requested by {}", client.describe()));
+                core.audit.record(&client, "stop", json!("running"), json!("stopped"), None);
                 break;
             }
-            Ok(Job { request: Request::Subscribe, reply }) => {
+            Ok(Job { request: Request::Subscribe, reply, .. }) => {
                 let s = core.summary();
                 if reply.send(Response::Ok(Reply::Summary(s.clone()))).is_ok() {
                     subscribers.push(reply);
@@ -476,7 +562,7 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
                 last_summary = Some(s);
             }
             Ok(job) => {
-                let response = match core.handle(job.request) {
+                let response = match core.handle_from(job.request, &job.client) {
                     Ok(r) => Response::Ok(r),
                     Err(e) => Response::Error(format!("{e:#}")),
                 };
@@ -487,6 +573,7 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
         }
         if stop.load(Ordering::Relaxed) {
             log("signal received");
+            core.audit.record(&daemon, "stop", json!("running"), json!("stopped (signal)"), None);
             break;
         }
         if let Some(why) = core.audio.lost() {
@@ -497,13 +584,16 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
         if let Ok(mut h) = history.lock() {
             core.audio.drain_spectrum(&mut |s| h.push(s));
         }
-        if last_poll.elapsed() >= POLL_EVERY {
-            last_poll = Instant::now();
-            if let Some(event) = core.audio.poll(&core.preferred_output) {
-                log(&event);
-                core.revision += 1;
+        let before = core.audio.info().output;
+        if let Some(event) = core.audio.poll(&core.preferred_output) {
+            log(&event);
+            let after = core.audio.info().output;
+            if after != before {
+                core.audit.record(&daemon, "output", json!(before), json!(after), None);
             }
+            core.revision += 1;
         }
+        core.flush_sound(false);
         if core.unsaved_since.is_some_and(|t| t.elapsed() >= SAVE_DELAY) {
             core.save();
         }
@@ -534,7 +624,9 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
     for t in threads {
         let _ = t.join();
     }
+    core.flush_sound(true);
     core.save();
+    core.audit.close(Duration::from_millis(500));
     drop(core); // tears the audio down: system audio goes back to the device
     drop(bound); // removes the socket
     match failure {
@@ -561,11 +653,14 @@ fn accept_loop(
             break;
         }
         let Ok(stream) = stream else { continue };
-        // The folder already keeps others out; this is a second lock on the door.
+        // Who is on the other end, from the kernel. The folder already keeps other users
+        // out; refusing them here is a second lock on the door.
+        let Some(client) = ClientInfo::of(&stream) else { continue };
         // SAFETY: getuid has no preconditions.
-        if peer_uid(&stream) != Some(unsafe { libc::getuid() }) {
+        if client.uid != unsafe { libc::getuid() } {
             continue;
         }
+        let client = Arc::new(client);
         let Ok(clone) = stream.try_clone() else { continue };
         let mut c = connections.lock().unwrap_or_else(|e| e.into_inner());
         // Forget threads that have finished, so a long-lived daemon does not pile them up.
@@ -579,7 +674,7 @@ fn accept_loop(
         c.open.push((id, clone));
         let (tx, history, conns) = (tx.clone(), history.clone(), connections.clone());
         let spawned = std::thread::Builder::new().name("fxr-client".into()).spawn(move || {
-            connection(stream, tx, history);
+            connection(stream, tx, history, client);
             conns.lock().unwrap_or_else(|e| e.into_inner()).open.retain(|(i, _)| *i != id);
         });
         match spawned {
@@ -590,7 +685,7 @@ fn accept_loop(
 }
 
 /// Serves one client until it disconnects.
-fn connection(stream: UnixStream, tx: mpsc::Sender<Job>, history: Arc<Mutex<History>>) {
+fn connection(stream: UnixStream, tx: mpsc::Sender<Job>, history: Arc<Mutex<History>>, client: Arc<ClientInfo>) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     let mut analyzer: Option<Analyzer> = None;
@@ -620,19 +715,19 @@ fn connection(stream: UnixStream, tx: mpsc::Sender<Job>, history: Arc<Mutex<Hist
                 // Answer first: the main loop closes every connection as it stops.
                 let _ = send(&mut writer, &Response::Ok(Reply::Done { revision: 0 }));
                 let (reply, _) = mpsc::channel();
-                let _ = tx.send(Job { request: Request::Stop, reply });
+                let _ = tx.send(Job { request: Request::Stop, reply, client });
                 return;
             }
             Ok(Request::Subscribe) => {
                 let (reply, updates) = mpsc::channel();
-                if tx.send(Job { request: Request::Subscribe, reply }).is_ok() {
+                if tx.send(Job { request: Request::Subscribe, reply, client }).is_ok() {
                     stream_updates(&mut writer, &updates);
                 }
                 return;
             }
             Ok(request) => {
                 let (reply, wait) = mpsc::channel();
-                if tx.send(Job { request, reply }).is_err() {
+                if tx.send(Job { request, reply, client: client.clone() }).is_err() {
                     return;
                 }
                 match wait.recv() {

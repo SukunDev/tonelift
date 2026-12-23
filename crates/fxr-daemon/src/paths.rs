@@ -6,6 +6,7 @@
 //   settings   $XDG_CONFIG_HOME/fxr/settings.toml (FXR_CONFIG_DIR overrides the folder)
 //   presets    $XDG_CONFIG_HOME/fxr/presets/*.toml
 //   log        $XDG_STATE_HOME/fxr/daemon.log     (for a daemon started by `fxr start`)
+//   audit      $XDG_STATE_HOME/fxr/audit.log      (FXR_AUDIT_LOG overrides)
 
 use std::path::PathBuf;
 
@@ -33,6 +34,12 @@ pub fn socket() -> PathBuf {
 pub fn config_dir() -> PathBuf {
     env_path("FXR_CONFIG_DIR")
         .unwrap_or_else(|| env_path("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")).join("fxr"))
+}
+
+pub fn audit_log() -> PathBuf {
+    env_path("FXR_AUDIT_LOG").unwrap_or_else(|| {
+        env_path("XDG_STATE_HOME").unwrap_or_else(|| home().join(".local/state")).join("fxr").join("audit.log")
+    })
 }
 
 pub fn log_file() -> PathBuf {

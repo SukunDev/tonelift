@@ -70,13 +70,31 @@ pub fn list_sinks() -> Result<Vec<Sink>> {
             let name = s["name"].as_str()?;
             let description = s["description"].as_str().unwrap_or(name);
             let channel_map = s["channel_map"].as_str().unwrap_or("front-left,front-right");
-            (!is_fxr_sink(name)).then(|| Sink {
+            (!is_fxr_sink(name) && visible(name)).then(|| Sink {
                 name: name.to_string(),
                 description: description.to_string(),
                 channel_map: channel_map.to_string(),
             })
         })
         .collect())
+}
+
+/// PipeWire's stand-in sink, present while no real device exists (early at login).
+pub const PLACEHOLDER_SINK: &str = "auto_null";
+
+/// A sink that is only there until a real device appears.
+pub fn is_placeholder(name: &str) -> bool {
+    name == PLACEHOLDER_SINK
+}
+
+/// FXR_DEVICE_PREFIX limits the devices fxr sees to sinks named with that prefix. Tests
+/// set it so fxr only ever plays to their own null sinks, never to a real device.
+fn visible(name: &str) -> bool {
+    static PREFIX: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    match PREFIX.get_or_init(|| std::env::var("FXR_DEVICE_PREFIX").ok().filter(|p| !p.is_empty())) {
+        Some(p) => name.starts_with(p.as_str()),
+        None => true,
+    }
 }
 
 pub fn default_sink() -> Result<String> {
@@ -90,11 +108,77 @@ pub fn set_default_sink(name: &str) -> Result<()> {
 /// The real device to play to: the current default, unless that is fxr itself (left over
 /// from a crash), in which case the first other sink.
 pub fn pick_output(sinks: &[Sink]) -> Result<String> {
-    let current = default_sink().unwrap_or_default();
-    if !current.is_empty() && !is_fxr_sink(&current) && sinks.iter().any(|s| s.name == current) {
-        return Ok(current);
+    let names: Vec<&str> = sinks.iter().map(|s| s.name.as_str()).collect();
+    choose_output(&names, &default_sink().unwrap_or_default()).context("no audio output device found")
+}
+
+/// The device to play to among `devices`: the system default if it is a real device,
+/// else the first real device, else the placeholder (PipeWire's auto_null) as a last
+/// resort until a real one appears.
+pub fn choose_output(devices: &[&str], system_default: &str) -> Option<String> {
+    let real = |n: &&&str| !is_placeholder(n) && !is_fxr_sink(n);
+    if devices.contains(&system_default) && real(&&system_default) {
+        return Some(system_default.to_string());
     }
-    sinks.first().map(|s| s.name.clone()).context("no audio output device found")
+    devices.iter().find(real).or(devices.first()).map(|d| d.to_string())
+}
+
+/// Tells when PipeWire's set of sinks (or the default) may have changed, from
+/// `pactl subscribe`'s event stream, so fxr can react at once without polling.
+pub struct SinkEvents {
+    child: std::process::Child,
+    flag: std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
+}
+
+impl SinkEvents {
+    pub fn start() -> Result<SinkEvents> {
+        use std::io::BufRead;
+        let mut child = Command::new("pactl")
+            .arg("subscribe")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .context("cannot run `pactl subscribe`")?;
+        let out = child.stdout.take().context("no output from `pactl subscribe`")?;
+        let flag = std::sync::Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        let f = flag.clone();
+        std::thread::Builder::new().name("fxr-sink-events".into()).spawn(move || {
+            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                // "Event 'new' on sink #57", "Event 'remove' on sink #57",
+                // "Event 'change' on server #-1" (the default changed)
+                if line.contains(" on sink #") || line.contains(" on server") {
+                    let (m, cv) = &*f;
+                    if let Ok(mut g) = m.lock() {
+                        *g = true;
+                        cv.notify_all();
+                    }
+                }
+            }
+        })?;
+        Ok(SinkEvents { child, flag })
+    }
+
+    /// Whether anything happened since the last call (clears it).
+    pub fn take(&self) -> bool {
+        self.flag.0.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or(false)
+    }
+
+    /// Waits until something happens or `timeout` passes; true if something happened.
+    pub fn wait(&self, timeout: std::time::Duration) -> bool {
+        let (m, cv) = &*self.flag;
+        let Ok(g) = m.lock() else { return false };
+        match cv.wait_timeout_while(g, timeout, |happened| !*happened) {
+            Ok((mut g, _)) => std::mem::take(&mut *g),
+            Err(_) => false,
+        }
+    }
+}
+
+impl Drop for SinkEvents {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 /// Moves fxr's playback stream to another device.
@@ -191,5 +275,15 @@ mod tests {
         let out = "Found \"default\" metadata 0\nupdate: id:0 key:'default.configured.audio.sink' value:'{ \"name\": \"fxr_sink\" }' type:'Spa:String:JSON'\n";
         assert_eq!(super::parse_configured_default(out).as_deref(), Some("fxr_sink"));
         assert_eq!(super::parse_configured_default("Found \"default\" metadata 0\n"), None);
+    }
+
+    #[test]
+    fn the_placeholder_is_a_last_resort() {
+        use super::choose_output as c;
+        assert_eq!(c(&["auto_null", "hp", "hdmi"], "hdmi").as_deref(), Some("hdmi"));
+        assert_eq!(c(&["auto_null", "hp"], "auto_null").as_deref(), Some("hp"), "not the placeholder while a device exists");
+        assert_eq!(c(&["auto_null", "hp"], "fxr_sink").as_deref(), Some("hp"));
+        assert_eq!(c(&["auto_null"], "auto_null").as_deref(), Some("auto_null"));
+        assert_eq!(c(&[], ""), None);
     }
 }

@@ -4,6 +4,7 @@
 // it running whether or not a UI is open. Clients (the TUI, the CLI, status bars) talk to
 // it over a Unix socket with the protocol in `protocol`.
 
+pub mod audit;
 pub mod client;
 pub mod launch;
 pub mod paths;

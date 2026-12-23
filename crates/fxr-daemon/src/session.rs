@@ -126,17 +126,22 @@ impl Session {
 
     /// Plays fxr's output on another device. Returns true if the sink was rebuilt for a
     /// different channel layout (the spectrum stream must then be taken again).
-    pub fn set_output(&mut self, sink: &str) -> Result<bool> {
+    ///
+    /// `user_choice`: the user picked this device. With power off, the device then also
+    /// becomes the system default (fxr's power-off means "straight to the chosen device").
+    /// fxr following devices on its own (one unplugged, one appearing late) passes false,
+    /// and then never touches the system default while power is off.
+    pub fn set_output(&mut self, sink: &str, user_choice: bool) -> Result<bool> {
         let layout = layout_for(sink, self.forced_channels)?;
         if layout == self.layout {
             devices::move_output_stream(sink)?;
             self.output = sink.to_string();
-            if self.route && !self.routed {
+            if self.route && !self.routed && user_choice {
                 devices::set_default_sink(sink)?;
             }
             return Ok(false);
         }
-        self.rebuild(sink, layout)?;
+        self.rebuild(sink, layout, user_choice)?;
         Ok(true)
     }
 
@@ -149,14 +154,15 @@ impl Session {
             return Ok(false);
         }
         let output = self.output.clone();
-        self.rebuild(&output, layout)?;
+        self.rebuild(&output, layout, false)?;
         Ok(true)
     }
 
-    fn rebuild(&mut self, sink: &str, layout: ChannelLayout) -> Result<()> {
-        // Hand audio to the device while the sink is rebuilt, then route back.
+    fn rebuild(&mut self, sink: &str, layout: ChannelLayout, user_choice: bool) -> Result<()> {
+        // While routed, hand audio to the device during the rebuild, then route back.
+        // Not routed (power off), the default is left alone unless the user chose the device.
         let was_routed = self.routed;
-        if self.route {
+        if self.route && (was_routed || user_choice) {
             devices::set_default_sink(sink)?;
             self.routed = false;
         }

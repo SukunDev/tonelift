@@ -187,7 +187,7 @@ fn run(
         if start.elapsed().as_secs() >= 2
             && let Some(next) = then_output.take()
         {
-            let rebuilt = session.set_output(&next)?;
+            let rebuilt = session.set_output(&next, true)?;
             layout = session.layout().clone();
             stats = session.backend().stats().clone();
             eprintln!("switched to {next}: {} ({})", layout.name(), if rebuilt { "sink rebuilt" } else { "stream moved" });

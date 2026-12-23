@@ -73,6 +73,14 @@ First release candidate. Everything below is new.
 ### After rc1
 
 - Routing validated on a real default output (`tools/release-checks/routing.sh`).
+- Start-up waits for the output device on PipeWire's device events (up to 10 s) instead
+  of falling back to `auto_null`; `auto_null` is only a last resort and left as soon as a
+  real device exists; device following reacts to events instead of polling every 2 s.
+  Moves fxr makes on its own no longer change the default output while power is off (a
+  sink rebuild used to).
+- Audit log (`~/.local/state/fxr/audit.log`): every state change with old and new values
+  and the sender's pid, executable and command line from the kernel; slider drags logged
+  once settled; refused changes logged; written off the main loop.
 - Tests no longer leave records in WirePlumber's state: null sinks have fixed names and
   `state.restore-props=false` (earlier runs added four records per run to
   `~/.local/state/wireplumber/stream-properties`).

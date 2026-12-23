@@ -120,6 +120,11 @@ pub struct Daemon {
 
 impl Daemon {
     pub fn start(dir: &Path) -> Daemon {
+        Self::start_with_audit(dir, Some(dir.join("audit.log")))
+    }
+
+    /// Like `start`, with the audit log somewhere else (or nowhere).
+    pub fn start_with_audit(dir: &Path, audit_log: Option<PathBuf>) -> Daemon {
         let socket = dir.join("run/daemon.sock");
         let store = Store::new(dir.join("config"));
         let (saved, problem) = store.load();
@@ -136,7 +141,7 @@ impl Daemon {
         let audio = FakeAudio(fake.clone());
         let preferred_output = fake.lock().unwrap().output.clone();
         let stop2 = stop.clone();
-        let thread = std::thread::spawn(move || server::serve(bound, audio, store, Startup { saved, preferred_output }, stop2));
+        let thread = std::thread::spawn(move || server::serve(bound, audio, store, Startup { saved, preferred_output, audit_log }, stop2));
         Daemon { dir: dir.to_path_buf(), socket, stop, thread: Some(thread), fake }
     }
 
@@ -176,3 +181,20 @@ pub fn tasks() -> usize {
     std::fs::read_dir("/proc/self/task").unwrap().count()
 }
 
+
+/// The audit log's entries so far, waiting until there are at least `n` (the writer runs
+/// on its own thread).
+pub fn audit_entries(path: &Path, n: usize) -> Vec<serde_json::Value> {
+    let since = Instant::now();
+    loop {
+        let entries: Vec<serde_json::Value> = std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect();
+        if entries.len() >= n || since.elapsed() > Duration::from_secs(5) {
+            return entries;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
