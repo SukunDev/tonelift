@@ -11,7 +11,7 @@ stage="target/dist/$name"
 rm -rf "$stage" && mkdir -p "$stage/bin" "$stage/docs"
 install -m 755 target/release/fxr "$stage/bin/fxr"
 install -m 755 packaging/install.sh packaging/uninstall.sh "$stage/"
-install -m 644 packaging/fxr.service.in README.md LICENSE "$stage/"
+install -m 644 packaging/fxr.service.in README.md CHANGELOG.md LICENSE "$stage/"
 install -m 644 docs/*.md "$stage/docs/"
 tar -C target/dist -czf "target/dist/$name.tar.gz" "$name"
 (cd target/dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")

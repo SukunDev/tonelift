@@ -114,7 +114,7 @@ fn install_upgrade_uninstall_keep_user_files() {
     let unit = std::fs::read_to_string(local.join("share/systemd/user/fxr.service")).unwrap();
     assert!(unit.contains(&format!("ExecStart={}/bin/fxr daemon", local.display())), "{unit}");
     assert!(unit.contains("RestartPreventExitStatus=73") && !unit.contains('@'), "{unit}");
-    for doc in ["README.md", "INSTALL.md", "TROUBLESHOOTING.md", "STATUS-BAR.md"] {
+    for doc in ["README.md", "CHANGELOG.md", "INSTALL.md", "TROUBLESHOOTING.md", "STATUS-BAR.md", "RELEASE.md"] {
         assert!(local.join("share/doc/fxr").join(doc).exists(), "{doc}");
     }
     assert!(local.join("share/licenses/fxr/LICENSE").exists());
