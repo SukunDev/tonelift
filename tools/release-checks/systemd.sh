@@ -9,7 +9,7 @@ set -u
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); BIN=${FXR_BIN:-$root/target/release/fxr}
 S=$(mktemp -d /tmp/fxr-sd.XXXXXX)
 U=fxr-rc-test
-export FXR_INSTANCE=rcsd FXR_SOCKET=$S/s.sock FXR_CONFIG_DIR=$S/rcsd/config
+export FXR_INSTANCE=rcsd FXR_SOCKET=$S/s.sock FXR_CONFIG_DIR=$S/rcsd/config FXR_AUDIT_LOG=$S/audit.log
 mkdir -p $S/rcsd/config
 MOD=$(pactl load-module module-null-sink sink_name=fxr_test_sd sink_properties=state.restore-props=false)
 U73=fxr-rc-test73
@@ -22,7 +22,7 @@ trap cleanup EXIT
 run_unit() {
   systemd-run --user --unit=$U --collect -q \
     -p Restart=on-failure -p RestartSec=1 -p RestartPreventExitStatus=73 -p NoNewPrivileges=yes -p UMask=0077 -p TimeoutStopSec=10 \
-    -E FXR_SYSTEMD=1 -E FXR_INSTANCE=$FXR_INSTANCE -E FXR_SOCKET=$FXR_SOCKET -E FXR_CONFIG_DIR=$FXR_CONFIG_DIR \
+    -E FXR_SYSTEMD=1 -E FXR_INSTANCE=$FXR_INSTANCE -E FXR_SOCKET=$FXR_SOCKET -E FXR_CONFIG_DIR=$FXR_CONFIG_DIR -E FXR_AUDIT_LOG=$FXR_AUDIT_LOG \
     $BIN daemon --output fxr_test_sd --no_route
 }
 pid() { $BIN status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("pid",""), d.get("systemd",""))'; }
@@ -63,7 +63,7 @@ journalctl --user -u $U --since "-2min" -o cat 2>/dev/null | grep -q "signal rec
 # 7. a daemon started by hand first, then the unit -> unit fails with 73, no restart loop
 $BIN start --output fxr_test_sd --no_route >/dev/null; PM=$(pid | cut -d' ' -f1)
 systemd-run --user --unit=$U73 -q -p Restart=on-failure -p RestartSec=1 -p RestartPreventExitStatus=73 \
-    -E FXR_SYSTEMD=1 -E FXR_INSTANCE=$FXR_INSTANCE -E FXR_SOCKET=$FXR_SOCKET -E FXR_CONFIG_DIR=$FXR_CONFIG_DIR \
+    -E FXR_SYSTEMD=1 -E FXR_INSTANCE=$FXR_INSTANCE -E FXR_SOCKET=$FXR_SOCKET -E FXR_CONFIG_DIR=$FXR_CONFIG_DIR -E FXR_AUDIT_LOG=$FXR_AUDIT_LOG \
     $BIN daemon --output fxr_test_sd --no_route
 sleep 4
 show() { systemctl --user show -p "$1" --value $U73; }

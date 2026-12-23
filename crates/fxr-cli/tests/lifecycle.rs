@@ -156,6 +156,10 @@ fn daemon_lifecycle_on_pipewire() {
     }
     let default_before = pactl(&["get-default-sink"]);
     let mut env = Env { dir: tempfile::tempdir().unwrap(), instance: "lifecycle".into(), modules: Vec::new() };
+    // Every daemon this test starts (directly or through `fxr start`) inherits this, so
+    // none of them writes to the user's own audit log.
+    // SAFETY: the only test in this binary; set before any thread is started.
+    unsafe { std::env::set_var("FXR_AUDIT_LOG", env.dir.path().join("audit.log")) };
     env.add_null_sink("stereo", "front-left,front-right");
     env.add_null_sink("rear51", "front-left,front-right,front-center,lfe,rear-left,rear-right");
     env.add_null_sink("side51", "front-left,front-right,front-center,lfe,side-left,side-right");

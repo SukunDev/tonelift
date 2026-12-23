@@ -22,7 +22,7 @@ pgrep -x fxr >/dev/null && { echo "an fxr is running; stop it first (fxr stop)" 
 R=$(mktemp -d /tmp/fxr-route.XXXXXX)
 # Production node names (fxr_sink), but a throwaway config and socket.
 unset FXR_INSTANCE
-export FXR_SOCKET=$R/s.sock FXR_CONFIG_DIR=$R/config FXR_LOG=$R/daemon.log
+export FXR_SOCKET=$R/s.sock FXR_AUDIT_LOG=$R/audit.log FXR_CONFIG_DIR=$R/config FXR_LOG=$R/daemon.log
 
 current_default() { pactl get-default-sink; }
 configured_default() {

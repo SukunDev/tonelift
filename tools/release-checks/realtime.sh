@@ -12,7 +12,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 fxr=${FXR_BIN:-$root/target/release/fxr}
 [ -x "$fxr" ] || { echo "build first: cargo build --release" >&2; exit 1; }
 work=$(mktemp -d /tmp/fxr-rt.XXXXXX)
-export FXR_INSTANCE=rtcheck FXR_SOCKET=$work/s.sock FXR_CONFIG_DIR=$work/config FXR_LOG=$work/daemon.log
+export FXR_INSTANCE=rtcheck FXR_SOCKET=$work/s.sock FXR_CONFIG_DIR=$work/config FXR_LOG=$work/daemon.log FXR_AUDIT_LOG=$work/audit.log
 fail=0
 
 check() { # channels channel_map ffmpeg_layout labels freqs...
