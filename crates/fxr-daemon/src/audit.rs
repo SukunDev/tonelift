@@ -42,7 +42,8 @@ pub struct ClientInfo {
     pub uid: u32,
     /// The client's executable ("" if it could not be read).
     pub exe: String,
-    /// "tui", "cli", "ipc" (any other program) or "daemon" (fxr itself).
+    /// "tui", "cli", "ipc" (any other program), "daemon" (fxr itself) or
+    /// "session-manager" (WirePlumber moved fxr's output and fxr followed).
     pub source: String,
     /// The client's command line, shortened.
     pub cmd: String,
@@ -91,9 +92,17 @@ impl ClientInfo {
         }
     }
 
+    /// The session manager (WirePlumber), for changes fxr observed rather than made: it
+    /// moved fxr's output stream and fxr followed. It is not a client, so no pid.
+    pub fn session_manager() -> ClientInfo {
+        ClientInfo { pid: 0, uid: 0, exe: String::new(), source: "session-manager".into(), cmd: String::new() }
+    }
+
     /// "cli pid 1234 (fxr set --power 0)"
     pub fn describe(&self) -> String {
-        if self.cmd.is_empty() {
+        if self.pid == 0 {
+            self.source.clone()
+        } else if self.cmd.is_empty() {
             format!("{} pid {}", self.source, self.pid)
         } else {
             format!("{} pid {} ({})", self.source, self.pid, self.cmd)

@@ -83,8 +83,8 @@ pub trait Audio {
     fn drain_spectrum(&mut self, sink: &mut dyn FnMut(f32));
     /// Called on every turn of the daemon's loop (about 50 times a second) to look after
     /// devices; it must return at once when nothing happened. `preferred` is the output
-    /// the user chose. Returns a line for the log when the output changed.
-    fn poll(&mut self, preferred: &str) -> Option<String> {
+    /// the user chose. Returns what happened when the output changed.
+    fn poll(&mut self, preferred: &str) -> Option<OutputEvent> {
         let _ = preferred;
         None
     }
@@ -94,6 +94,21 @@ pub trait Audio {
     fn lost(&self) -> Option<String> {
         None
     }
+}
+
+/// The output changed without anyone asking through fxr.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OutputEvent {
+    /// A line for the daemon's log.
+    pub log: String,
+    /// Who moved it: fxr itself, or the session manager (WirePlumber), which fxr followed.
+    pub by: Mover,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mover {
+    Daemon,
+    SessionManager,
 }
 
 /// The daemon's socket, held for its whole life. Only one daemon can hold it: a lock
@@ -543,6 +558,17 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
 
     log(&format!("listening on {}", bound.path().display()));
     let daemon = Arc::new(ClientInfo::daemon());
+    let session_manager = Arc::new(ClientInfo::session_manager());
+    {
+        let a = core.audio.info();
+        core.audit.record(
+            &daemon,
+            "start",
+            json!("stopped"),
+            json!({ "output": a.output, "layout": a.layout, "power": core.power }),
+            None,
+        );
+    }
     // Status subscribers, and the summary they were last sent.
     let mut subscribers: Vec<mpsc::Sender<Response>> = Vec::new();
     let mut failure: Option<String> = None;
@@ -578,6 +604,7 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
         }
         if let Some(why) = core.audio.lost() {
             log(&format!("audio pipeline lost: {why}"));
+            core.audit.record(&daemon, "stop", json!("running"), json!(format!("stopped (audio pipeline lost: {why})")), None);
             failure = Some(why);
             break;
         }
@@ -586,10 +613,14 @@ pub fn serve<A: Audio>(bound: Bound, audio: A, store: Store, startup: Startup, s
         }
         let before = core.audio.info().output;
         if let Some(event) = core.audio.poll(&core.preferred_output) {
-            log(&event);
+            log(&event.log);
             let after = core.audio.info().output;
             if after != before {
-                core.audit.record(&daemon, "output", json!(before), json!(after), None);
+                let who = match event.by {
+                    Mover::Daemon => &daemon,
+                    Mover::SessionManager => &session_manager,
+                };
+                core.audit.record(who, "output", json!(before), json!(after), None);
             }
             core.revision += 1;
         }

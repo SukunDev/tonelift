@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use fxr_daemon::testing::{Daemon, audit_entries};
+use fxr_daemon::testing::{Daemon, audit_changes as audit_entries};
 
 fn fxr(dir: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_fxr"));

@@ -45,6 +45,10 @@ pub struct Sink {
     pub description: String,
     /// pactl's channel map, e.g. "front-left,front-right".
     pub channel_map: String,
+    /// The session manager's priority for it (priority.session; higher is preferred).
+    pub priority: i64,
+    /// Its active port can play: false for, say, an HDMI output with nothing connected.
+    pub available: bool,
 }
 
 fn pactl(args: &[&str]) -> Result<String> {
@@ -70,10 +74,23 @@ pub fn list_sinks() -> Result<Vec<Sink>> {
             let name = s["name"].as_str()?;
             let description = s["description"].as_str().unwrap_or(name);
             let channel_map = s["channel_map"].as_str().unwrap_or("front-left,front-right");
+            let priority = s["properties"]["priority.session"]
+                .as_str()
+                .and_then(|p| p.parse().ok())
+                .or_else(|| s["properties"]["priority.session"].as_i64())
+                .unwrap_or(0);
+            // A sink without ports (a virtual one) counts as available.
+            let active = s["active_port"].as_str();
+            let available = s["ports"]
+                .as_array()
+                .and_then(|ports| ports.iter().find(|p| p["name"].as_str() == active))
+                .is_none_or(|p| p["availability"].as_str() != Some("not available"));
             (!is_fxr_sink(name) && visible(name)).then(|| Sink {
                 name: name.to_string(),
                 description: description.to_string(),
                 channel_map: channel_map.to_string(),
+                priority,
+                available,
             })
         })
         .collect())
@@ -108,8 +125,43 @@ pub fn set_default_sink(name: &str) -> Result<()> {
 /// The real device to play to: the current default, unless that is fxr itself (left over
 /// from a crash), in which case the first other sink.
 pub fn pick_output(sinks: &[Sink]) -> Result<String> {
+    let current = default_sink().unwrap_or_default();
+    if sinks.iter().any(|s| s.name == current && s.available && !is_placeholder(&s.name)) {
+        return Ok(current);
+    }
+    let ranked = rank_outputs(sinks);
     let names: Vec<&str> = sinks.iter().map(|s| s.name.as_str()).collect();
-    choose_output(&names, &default_sink().unwrap_or_default()).context("no audio output device found")
+    ranked.first().map(|s| s.to_string()).or_else(|| choose_output(&names, "")).context("no audio output device found")
+}
+
+/// Real devices, best first, the way the session manager ranks them: those that can play
+/// (their port is available) before those that cannot, then by priority. The placeholder
+/// is not included.
+pub fn rank_outputs(sinks: &[Sink]) -> Vec<&str> {
+    let mut real: Vec<&Sink> = sinks.iter().filter(|s| !is_placeholder(&s.name) && !is_fxr_sink(&s.name)).collect();
+    real.sort_by_key(|s| (std::cmp::Reverse(s.available), std::cmp::Reverse(s.priority)));
+    real.into_iter().map(|s| s.name.as_str()).collect()
+}
+
+/// The sink fxr's output stream is linked to right now, whoever put it there (fxr or the
+/// session manager). None if the stream is not linked to any sink that exists.
+pub fn output_stream_sink() -> Result<Option<String>> {
+    let inputs: Value = serde_json::from_str(&pactl(&["-f", "json", "list", "sink-inputs"])?)
+        .context("unexpected `pactl list sink-inputs` output")?;
+    let Some(index) = inputs
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|i| i["properties"]["node.name"].as_str() == Some(output_stream_name()))
+        .and_then(|i| i["sink"].as_u64())
+    else {
+        return Ok(None);
+    };
+    Ok(list_sinks_raw()?
+        .iter()
+        .find(|s| s["index"].as_u64() == Some(index))
+        .and_then(|s| s["name"].as_str())
+        .map(String::from))
 }
 
 /// The device to play to among `devices`: the system default if it is a real device,
@@ -275,6 +327,30 @@ mod tests {
         let out = "Found \"default\" metadata 0\nupdate: id:0 key:'default.configured.audio.sink' value:'{ \"name\": \"fxr_sink\" }' type:'Spa:String:JSON'\n";
         assert_eq!(super::parse_configured_default(out).as_deref(), Some("fxr_sink"));
         assert_eq!(super::parse_configured_default("Found \"default\" metadata 0\n"), None);
+    }
+
+    #[test]
+    fn devices_are_ranked_like_the_session_manager_does() {
+        let sink = |n: &str, priority: i64, available: bool| super::Sink {
+            name: n.into(),
+            description: n.into(),
+            channel_map: String::new(),
+            priority,
+            available,
+        };
+        // This laptop with the headphones unplugged: the HDMI outputs are listed first,
+        // but nothing is connected to them.
+        let sinks = [
+            sink("hdmi3", 673, false),
+            sink("hdmi2", 689, false),
+            sink("hdmi1", 705, false),
+            sink("speaker", 900, true),
+            sink("auto_null", 2000, true),
+        ];
+        assert_eq!(super::rank_outputs(&sinks), ["speaker", "hdmi1", "hdmi2", "hdmi3"]);
+        // Among available ones, priority decides.
+        let sinks = [sink("a", 100, true), sink("b", 300, true), sink("c", 200, true)];
+        assert_eq!(super::rank_outputs(&sinks), ["b", "c", "a"]);
     }
 
     #[test]

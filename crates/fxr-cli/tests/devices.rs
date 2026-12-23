@@ -2,8 +2,13 @@
 //
 // Devices that are late, missing or come and go, on the real PipeWire: the daemon waits
 // for its device at start-up (on device events, with a time limit), plays elsewhere
-// meanwhile, and moves back by itself as soon as the device is there. Every move fxr makes
-// on its own is in the audit log as the daemon's.
+// meanwhile, and moves back by itself as soon as the device is there. Every move is in the
+// audit log with who made it.
+//
+// When the device goes away, the session manager places fxr's output stream first. With
+// FXR_DEVICE_PREFIX hiding the real devices from fxr, the session manager may put the
+// (silent) test stream on the real default device for up to 1.5 s, until fxr moves it to
+// a test sink.
 //
 // Isolated like the other PipeWire tests: a separate fxr instance, --no_route (the default
 // output is never touched), and FXR_DEVICE_PREFIX so fxr only ever sees the test's own
@@ -184,13 +189,16 @@ fn late_missing_and_returning_devices() {
     eprintln!("moved back to main after {t:?}");
     assert_eq!(env.status()["route"], false);
 
-    // Every move was fxr's own, and is in the audit log as such.
+    // Every move is in the audit log, with who made it: fxr ("daemon"), or the session
+    // manager when fxr only followed it ("session-manager"). Losing a device is left to the
+    // session manager first; fxr only places the stream itself if that does not happen.
     let moves: Vec<(String, String)> = env
         .audit()
         .iter()
         .filter(|e| e["change"] == "output")
         .map(|e| {
-            assert_eq!(e["client"]["source"], "daemon", "{e}");
+            let by = e["client"]["source"].as_str().unwrap();
+            assert!(by == "daemon" || by == "session-manager", "{e}");
             (e["old"].as_str().unwrap().to_string(), e["new"].as_str().unwrap().to_string())
         })
         .collect();

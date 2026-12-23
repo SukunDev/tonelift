@@ -11,7 +11,7 @@ use fxr_audio::devices::{self, Sink};
 use fxr_dsp::Settings;
 
 use crate::protocol::Device;
-use crate::server::{self, Audio, AudioInfo, Startup, log};
+use crate::server::{self, Audio, AudioInfo, Mover, OutputEvent, Startup, log};
 use crate::session::{Session, layout_for_map};
 use crate::store::Store;
 use crate::paths;
@@ -24,12 +24,19 @@ pub struct PipeWireAudio {
     /// Tells when devices come and go; None if `pactl subscribe` cannot run.
     events: Option<devices::SinkEvents>,
     last_check: std::time::Instant,
+    /// Since when fxr's output stream has not been linked to a device fxr can see.
+    unlinked_since: Option<std::time::Instant>,
 }
 
 /// Without device events, how often to look at the devices anyway.
 const CHECK_WITHOUT_EVENTS: std::time::Duration = std::time::Duration::from_secs(2);
 /// With events, a slow check in case one was missed.
 const CHECK_WITH_EVENTS: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long the session manager gets to place fxr's output stream after its device went
+/// away, before fxr places it itself.
+const UNLINKED_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
+/// How often to look while waiting for that.
+const UNLINKED_RECHECK: std::time::Duration = std::time::Duration::from_millis(200);
 /// How long the daemon waits at start-up for the device it should play to.
 const DEVICE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -51,6 +58,7 @@ impl PipeWireAudio {
             short_name: String::new(),
             events,
             last_check: std::time::Instant::now(),
+            unlinked_since: None,
         };
         a.refresh_description(&devices::list_sinks().unwrap_or_default());
         Ok(a)
@@ -145,42 +153,117 @@ impl Audio for PipeWireAudio {
 
     /// Follows devices coming and going: when the output disappears (headphones
     /// unplugged), play on another; when the chosen one comes back, return to it.
-    fn poll(&mut self, preferred: &str) -> Option<String> {
-        // Cheap unless a device event came in (or the slow fallback check is due).
+    fn poll(&mut self, preferred: &str) -> Option<OutputEvent> {
+        // Cheap unless a device event came in, the output stream is waiting to be placed,
+        // or the slow fallback check is due.
         let due = match &self.events {
             Some(ev) => ev.take() || self.last_check.elapsed() >= CHECK_WITH_EVENTS,
             None => self.last_check.elapsed() >= CHECK_WITHOUT_EVENTS,
-        };
+        } || (self.unlinked_since.is_some() && self.last_check.elapsed() >= UNLINKED_RECHECK);
         if !due {
             return None;
         }
         self.last_check = std::time::Instant::now();
         let sinks = devices::list_sinks().ok()?;
         self.refresh_description(&sinks); // device names can change as devices come and go
-        let current = self.session.output().to_string();
+        let recorded = self.session.output().to_string();
+        let actual = devices::output_stream_sink().ok().flatten();
         let names: Vec<&str> = sinks.iter().map(|s| s.name.as_str()).collect();
-        let default = devices::default_sink().unwrap_or_default();
-        let target = follow_devices(&names, &current, preferred, &default)?;
+        let ranked = devices::rank_outputs(&sinks);
+        let decision = follow_devices(&names, &ranked, &recorded, actual.as_deref(), preferred);
+        if decision != Follow::Wait {
+            self.unlinked_since = None;
+        }
+        let (target, by) = match decision {
+            Follow::Stay => return None,
+            Follow::Move(t) => (t, Mover::Daemon),
+            Follow::Adopt(t) => {
+                // The session manager placed the stream; fxr only takes note.
+                return Some(OutputEvent {
+                    log: match self.session.adopt_output(&t) {
+                        Ok(rebuilt) => {
+                            if rebuilt {
+                                self.spectrum = self.session.take_spectrum();
+                            }
+                            self.refresh_description(&sinks);
+                            format!("output {recorded} -> {t} (moved by the session manager; fxr follows)")
+                        }
+                        Err(e) => format!("cannot follow the session manager to {t}: {e:#}"),
+                    },
+                    by: Mover::SessionManager,
+                });
+            }
+            Follow::Wait => {
+                // The device went away and the stream is not linked anywhere yet. The
+                // session manager normally places it within a fraction of a second, by
+                // its own ranking; only if it does not, fxr places it itself.
+                let since = *self.unlinked_since.get_or_insert_with(std::time::Instant::now);
+                if since.elapsed() < UNLINKED_GRACE {
+                    return None;
+                }
+                self.unlinked_since = None;
+                let best = ranked.first()?;
+                (best.to_string(), Mover::Daemon)
+            }
+        };
         // fxr's own move: the system default is left alone while power is off.
-        Some(match self.switch(&target, false) {
-            Ok(()) => format!("output {current} -> {target}"),
-            Err(e) => format!("cannot move to {target}: {e:#}"),
+        Some(OutputEvent {
+            log: match self.switch(&target, false) {
+                Ok(()) => format!("output {recorded} -> {target}"),
+                Err(e) => format!("cannot move to {target}: {e:#}"),
+            },
+            by,
         })
     }
 }
 
-/// Where to play when devices change: back on the preferred device as soon as it is
-/// there; off a device that has gone, or off the placeholder (auto_null) as soon as a
-/// real device exists. None: stay.
-fn follow_devices(devices: &[&str], current: &str, preferred: &str, system_default: &str) -> Option<String> {
+/// What to do about fxr's output stream after devices changed.
+#[derive(Debug, PartialEq, Eq)]
+enum Follow {
+    Stay,
+    /// fxr moves the stream there.
+    Move(String),
+    /// The session manager already moved the stream there; fxr takes note.
+    Adopt(String),
+    /// The stream is not linked to any device fxr can see: give the session manager a
+    /// moment to place it.
+    Wait,
+}
+
+/// The policy, given the devices fxr can see (`devices`, and the real ones best first in
+/// `ranked`), the output fxr thinks it has (`recorded`), where the stream really is
+/// (`actual`, None if nowhere) and the device the user chose (`preferred`):
+///
+///  - the chosen device is there and the stream is elsewhere: move back to it;
+///  - the stream is on the placeholder (auto_null) and a real device exists: move to the
+///    best real device;
+///  - the stream is on another device than fxr thought (the session manager moved it
+///    when the device went away): follow it, do not fight it;
+///  - the stream is nowhere fxr can see: wait for the session manager.
+///
+/// fxr no longer picks a replacement itself when a device goes away: WirePlumber does,
+/// by port availability and priority, and picks better (an HDMI output with nothing
+/// connected is not a replacement for headphones).
+fn follow_devices(devices: &[&str], ranked: &[&str], recorded: &str, actual: Option<&str>, preferred: &str) -> Follow {
     let has = |n: &str| devices.contains(&n);
-    if !preferred.is_empty() && preferred != current && has(preferred) {
-        return Some(preferred.to_string());
+    if !preferred.is_empty() && has(preferred) && actual != Some(preferred) {
+        return Follow::Move(preferred.to_string());
     }
-    if !has(current) || devices::is_placeholder(current) {
-        return devices::choose_output(devices, system_default).filter(|t| t != current);
+    match actual {
+        Some(a) if devices::is_placeholder(a) => match ranked.first() {
+            Some(best) => Follow::Move(best.to_string()),
+            None if a != recorded => Follow::Adopt(a.to_string()),
+            None => Follow::Stay,
+        },
+        Some(a) if has(a) => {
+            if a == recorded {
+                Follow::Stay
+            } else {
+                Follow::Adopt(a.to_string())
+            }
+        }
+        _ => Follow::Wait,
     }
-    None
 }
 
 /// Waits (on device events, up to `wait`) until the device to play to exists: `preferred`
@@ -309,35 +392,45 @@ pub fn run(opts: DaemonOptions) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::follow_devices;
+    use super::{Follow, follow_devices};
 
-    #[test]
-    fn follows_devices_coming_and_going() {
-        let f = |d: &[&str], cur: &str, pref: &str| follow_devices(d, cur, pref, "");
-        // Headphones (preferred) unplugged: move to what is left.
-        assert_eq!(f(&["hdmi", "usb"], "hp", "hp").as_deref(), Some("hdmi"));
-        // ...preferring the system default among what is left.
-        assert_eq!(follow_devices(&["hdmi", "usb"], "hp", "hp", "usb").as_deref(), Some("usb"));
-        // Still gone: stay on the fallback.
-        assert_eq!(f(&["hdmi", "usb"], "hdmi", "hp"), None);
-        // Plugged back in: return to them.
-        assert_eq!(f(&["hdmi", "hp"], "hdmi", "hp").as_deref(), Some("hp"));
-        // Nothing changed.
-        assert_eq!(f(&["hdmi", "hp"], "hp", "hp"), None);
-        // No devices at all: nothing to do.
-        assert_eq!(f(&[], "hp", "hp"), None);
+    const ALL: [&str; 5] = ["hdmi3", "hdmi2", "hdmi1", "hp", "spk"];
+
+    fn f(devices: &[&str], ranked: &[&str], recorded: &str, actual: Option<&str>, preferred: &str) -> Follow {
+        follow_devices(devices, ranked, recorded, actual, preferred)
     }
 
     #[test]
-    fn the_placeholder_is_left_as_soon_as_a_device_exists() {
-        let f = |d: &[&str], cur: &str, pref: &str| follow_devices(d, cur, pref, "auto_null");
-        // At login: on auto_null, the saved device appears.
-        assert_eq!(f(&["auto_null", "hp"], "auto_null", "hp").as_deref(), Some("hp"));
-        // The saved device is not there, but another real one is: leave auto_null anyway.
-        assert_eq!(f(&["auto_null", "hdmi"], "auto_null", "hp").as_deref(), Some("hdmi"));
-        // Only auto_null: stay on it (nothing better), and keep waiting for "hp".
-        assert_eq!(f(&["auto_null"], "auto_null", "hp"), None);
-        // auto_null disappearing while on it, with nothing else: nothing to move to.
-        assert_eq!(f(&[], "auto_null", "hp"), None);
+    fn a_device_going_away_is_left_to_the_session_manager() {
+        let now = ["hdmi3", "hdmi2", "hdmi1", "spk"];
+        let ranked = ["spk", "hdmi1", "hdmi2", "hdmi3"];
+        // The headphones went away; the stream is not linked yet: wait, do not pick.
+        assert_eq!(f(&now, &ranked, "hp", None, "hp"), Follow::Wait);
+        // The session manager put it on the speaker: follow, do not move it to HDMI.
+        assert_eq!(f(&now, &ranked, "hp", Some("spk"), "hp"), Follow::Adopt("spk".into()));
+        // Already following: nothing to do.
+        assert_eq!(f(&now, &ranked, "spk", Some("spk"), "hp"), Follow::Stay);
+        // On a sink fxr cannot see (a test limiting devices): wait as well.
+        assert_eq!(f(&now, &ranked, "hp", Some("elsewhere"), "hp"), Follow::Wait);
+    }
+
+    #[test]
+    fn the_chosen_device_coming_back_is_returned_to() {
+        let ranked = ["hp", "spk", "hdmi1"];
+        assert_eq!(f(&ALL, &ranked, "spk", Some("spk"), "hp"), Follow::Move("hp".into()));
+        // The session manager already moved it back: take note only.
+        assert_eq!(f(&ALL, &ranked, "spk", Some("hp"), "hp"), Follow::Adopt("hp".into()));
+        assert_eq!(f(&ALL, &ranked, "hp", Some("hp"), "hp"), Follow::Stay);
+    }
+
+    #[test]
+    fn the_placeholder_is_left_for_the_best_real_device() {
+        let devices = ["auto_null", "hdmi3", "spk"];
+        let ranked = ["spk", "hdmi3"];
+        assert_eq!(f(&devices, &ranked, "auto_null", Some("auto_null"), "hp"), Follow::Move("spk".into()));
+        // Only the placeholder exists: stay on it.
+        assert_eq!(f(&["auto_null"], &[], "auto_null", Some("auto_null"), "hp"), Follow::Stay);
+        // No device at all: wait.
+        assert_eq!(f(&[], &[], "hp", None, "hp"), Follow::Wait);
     }
 }

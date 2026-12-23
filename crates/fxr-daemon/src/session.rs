@@ -145,6 +145,20 @@ impl Session {
         Ok(true)
     }
 
+    /// The session manager moved fxr's output stream to `sink` (its device went away, or
+    /// came back): take that as fxr's output. The stream is already there; the sink is
+    /// only rebuilt if the new device needs another channel layout. Never touches the
+    /// system default. Returns true if the sink was rebuilt.
+    pub fn adopt_output(&mut self, sink: &str) -> Result<bool> {
+        let layout = layout_for(sink, self.forced_channels)?;
+        if layout == self.layout {
+            self.output = sink.to_string();
+            return Ok(false);
+        }
+        self.rebuild(sink, layout, false)?;
+        Ok(true)
+    }
+
     /// Forces a channel count (None follows the device). Returns true if the sink was
     /// rebuilt.
     pub fn set_channels(&mut self, forced: Option<usize>) -> Result<bool> {

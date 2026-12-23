@@ -9,7 +9,7 @@ use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use common::{Daemon, audit_entries};
+use common::{Daemon, audit_changes as audit_entries, audit_entries as all_entries};
 use fxr_daemon::protocol::Request;
 use serde_json::{Value, json};
 
@@ -176,4 +176,27 @@ unsafe extern "C" {
     fn libc_getuid() -> u32;
     #[link_name = "mkfifo"]
     fn libc_mkfifo(path: *const std::ffi::c_char, mode: u32) -> i32;
+}
+
+#[test]
+fn the_daemon_records_its_own_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let _d = Daemon::start(dir.path());
+    let e = &all_entries(&dir.path().join("audit.log"), 1)[0];
+    assert_eq!((e["change"].as_str(), e["old"].as_str()), (Some("start"), Some("stopped")));
+    assert_eq!((e["new"]["output"].as_str(), e["new"]["power"].as_bool()), (Some("hp"), Some(true)));
+    assert_eq!(e["client"]["source"], "daemon");
+}
+
+#[test]
+fn losing_the_audio_pipeline_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut d = Daemon::start(dir.path());
+    d.client().status().unwrap();
+    d.fake.lock().unwrap().lost = Some("PipeWire went away".into());
+    assert!(d.join_result().is_err());
+    let e = audit_entries(&dir.path().join("audit.log"), 1);
+    let stop = e.iter().find(|e| e["change"] == "stop").expect("a stop entry");
+    assert!(stop["new"].as_str().unwrap().contains("audio pipeline lost: PipeWire went away"), "{stop}");
+    assert_eq!(stop["client"]["source"], "daemon");
 }

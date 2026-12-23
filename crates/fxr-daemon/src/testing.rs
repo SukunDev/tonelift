@@ -187,11 +187,31 @@ pub fn tasks() -> usize {
 pub fn audit_entries(path: &Path, n: usize) -> Vec<serde_json::Value> {
     let since = Instant::now();
     loop {
+        if n == 0 {
+            return std::fs::read_to_string(path)
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|l| serde_json::from_str(l).ok())
+                .collect();
+        }
         let entries: Vec<serde_json::Value> = std::fs::read_to_string(path)
             .unwrap_or_default()
             .lines()
             .filter_map(|l| serde_json::from_str(l).ok())
             .collect();
+        if entries.len() >= n || since.elapsed() > Duration::from_secs(5) {
+            return entries;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The audit log's entries other than the daemon's own start, waiting for at least `n`.
+pub fn audit_changes(path: &Path, n: usize) -> Vec<serde_json::Value> {
+    let since = Instant::now();
+    loop {
+        let entries: Vec<serde_json::Value> =
+            audit_entries(path, 0).into_iter().filter(|e| e["change"] != "start").collect();
         if entries.len() >= n || since.elapsed() > Duration::from_secs(5) {
             return entries;
         }
