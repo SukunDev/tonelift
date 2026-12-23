@@ -2,7 +2,7 @@
 
 All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.1.0-rc2 — 2026-12-23
 
 ### Changed
 
@@ -10,6 +10,40 @@ All notable changes to Tonelift. Versions follow [Semantic Versioning](https://s
   service is `tonelift.service`, and files live in `tonelift/` folders (config, state,
   runtime). Environment variables start with `TONELIFT_`. Settings and presets in the old
   `~/.config/fxr/` move to `~/.config/tonelift/` the first time Tonelift runs.
+
+### Fixed
+
+- **An output device going away.** When the device Tonelift plays to disappears (say,
+  headphones are unplugged), Tonelift now follows WirePlumber's choice of replacement,
+  which goes by port availability and priority. Before, Tonelift picked the first sink in
+  the list and overrode WirePlumber; on the test laptop that was an HDMI output with
+  nothing connected, so audio went silent until the headphones came back. Tonelift places
+  the stream itself only if it stays unlinked for 1.5 s, and then also ranks by
+  availability and priority.
+- **Start-up waits for the output device.** It waits on PipeWire's device events, for up
+  to 10 s, instead of playing to `auto_null`. `auto_null` is only a last resort, left as
+  soon as a real device exists.
+- **Device following** reacts to events instead of polling every 2 s.
+- **The default output while power is off.** Moves Tonelift makes on its own no longer
+  change it. A sink rebuild used to.
+
+### Added
+
+- **Audit log** (`~/.local/state/tonelift/audit.log`). Every state change is recorded with
+  its old and new values and the sender's pid, executable and command line, taken from the
+  kernel.
+  - Moves made by WirePlumber are recorded as `session-manager`.
+  - The daemon's start, and a stop caused by losing PipeWire, are recorded.
+  - Slider drags are logged once they settle.
+  - Refused changes are logged.
+  - Entries are written off the main loop.
+
+### Tests and release checks
+
+- Routing was validated on a real default output (`tools/release-checks/routing.sh`).
+- PipeWire restart, PipeWire crash and headphones unplugged were validated on real
+  hardware: all PASS (see `docs/RELEASE.md` on the development branch).
+- Tests no longer leave records in WirePlumber's state or entries in the user's audit log.
 
 ## 0.1.0-rc1 — 2026-12-23
 
@@ -77,21 +111,6 @@ First release candidate. Everything below is new.
 - systemd unit: `PartOf=pipewire.service`, start limits, `NoNewPrivileges=yes`,
   `UMask=0077`, `RestartPreventExitStatus=73` (another daemon already runs).
 - The daemon log rotates at 1 MB.
-
-### After rc1
-
-- Routing validated on a real default output (`tools/release-checks/routing.sh`).
-- Start-up waits for the output device on PipeWire's device events (up to 10 s) instead
-  of falling back to `auto_null`; `auto_null` is only a last resort and left as soon as a
-  real device exists; device following reacts to events instead of polling every 2 s.
-  Moves Tonelift makes on its own no longer change the default output while power is off (a
-  sink rebuild used to).
-- Audit log (`~/.local/state/tonelift/audit.log`): every state change with old and new values
-  and the sender's pid, executable and command line from the kernel; slider drags logged
-  once settled; refused changes logged; written off the main loop.
-- Tests no longer leave records in WirePlumber's state: null sinks have fixed names and
-  `state.restore-props=false` (earlier runs added four records per run to
-  `~/.local/state/wireplumber/stream-properties`).
 
 ### Known limitations
 
