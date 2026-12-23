@@ -70,6 +70,13 @@ First release candidate. Everything below is new.
   `UMask=0077`, `RestartPreventExitStatus=73` (another daemon already runs).
 - The daemon log rotates at 1 MB.
 
+### After rc1
+
+- Routing validated on a real default output (`tools/release-checks/routing.sh`).
+- Tests no longer leave records in WirePlumber's state: null sinks have fixed names and
+  `state.restore-props=false` (earlier runs added four records per run to
+  `~/.local/state/wireplumber/stream-properties`).
+
 ### Known limitations
 
 See [docs/RELEASE.md](docs/RELEASE.md#known-risks-and-untested-areas).

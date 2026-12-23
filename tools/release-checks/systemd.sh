@@ -11,7 +11,7 @@ S=$(mktemp -d /tmp/fxr-sd.XXXXXX)
 U=fxr-rc-test
 export FXR_INSTANCE=rcsd FXR_SOCKET=$S/s.sock FXR_CONFIG_DIR=$S/rcsd/config
 mkdir -p $S/rcsd/config
-MOD=$(pactl load-module module-null-sink sink_name=fxr_test_sd)
+MOD=$(pactl load-module module-null-sink sink_name=fxr_test_sd sink_properties=state.restore-props=false)
 U73=fxr-rc-test73
 failures=0
 cleanup() {

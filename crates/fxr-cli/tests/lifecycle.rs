@@ -35,7 +35,9 @@ impl Env {
         format!("fxr_output_{}", self.instance)
     }
     fn null(&self, kind: &str) -> String {
-        format!("fxr_test_{}_{kind}", self.instance)
+        // Fixed names: WirePlumber keeps a record per sink name, so names that change
+        // every run would pile up in ~/.local/state/wireplumber.
+        format!("fxr_test_lc_{kind}")
     }
 
     fn fxr(&self, args: &[&str]) -> Output {
@@ -77,6 +79,8 @@ impl Env {
             &format!("channels={channels}"),
             &format!("channel_map={channel_map}"),
             "rate=48000",
+            // ...and this asks it not to keep one at all.
+            "sink_properties=state.restore-props=false",
         ]);
         self.modules.push(out.trim().to_string());
         wait_until(&format!("{name} to appear"), || sinks().iter().any(|s| s == &name));
@@ -151,7 +155,7 @@ fn daemon_lifecycle_on_pipewire() {
         return;
     }
     let default_before = pactl(&["get-default-sink"]);
-    let mut env = Env { dir: tempfile::tempdir().unwrap(), instance: format!("t{}", std::process::id()), modules: Vec::new() };
+    let mut env = Env { dir: tempfile::tempdir().unwrap(), instance: "lifecycle".into(), modules: Vec::new() };
     env.add_null_sink("stereo", "front-left,front-right");
     env.add_null_sink("rear51", "front-left,front-right,front-center,lfe,rear-left,rear-right");
     env.add_null_sink("side51", "front-left,front-right,front-center,lfe,side-left,side-right");

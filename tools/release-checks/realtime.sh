@@ -36,7 +36,8 @@ bands = 10
 gains = [4.0, 0.0, 0.0, 0.0, 0.0, -3.0]
 T
     local mod
-    mod=$(pactl load-module module-null-sink sink_name=fxr_rtcheck channels="$ch" channel_map="$map")
+    mod=$(pactl load-module module-null-sink sink_name=fxr_rtcheck channels="$ch" channel_map="$map" \
+        sink_properties=state.restore-props=false)
     "$fxr" start --output fxr_rtcheck --no_route >/dev/null
     timeout 6 parecord -d fxr_rtcheck.monitor --format=float32le --rate=48000 --channels="$ch" --channel-map="$map" \
         --file-format=wav "$work/rec.wav" 2>/dev/null &
