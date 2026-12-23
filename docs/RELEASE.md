@@ -348,6 +348,49 @@ test played with `pw-play` without `state.restore-props=false`. WirePlumber ther
 rewrote its existing `pw-play` record in `stream-properties`: same values, field order
 changed. Both now pass the property.
 
+### Re-test as Tonelift (`a8b33b1`)
+
+After the rename, the three real-system scenarios were run again with `tlift`.
+
+| | |
+|---|---|
+| Binary | built from a clean tree at `a8b33b1`, SHA-256 `afa35e43653aea6844b0e770e19278b47d65ba16b5036131b1ea0b83400ea957`, installed in `~/.local` |
+| Unit | transient `tonelift-rtest` with `tonelift.service`'s properties |
+| Starting point | the user's own Tonelift daemon stopped; the headphones unplugged, so the default was the Speaker |
+
+| Scenario | Result |
+|---|---|
+| B1: `systemctl --user restart pipewire.service` | **PASS** |
+| B2: `kill -9` of PipeWire | **PASS** |
+| B3: headphones plugged in and out | **PASS** |
+
+**B1.** systemd stopped Tonelift first, then restarted PipeWire. The saved device (the
+headphones) was absent, so the new daemon waited its 10 s and started on the Speaker.
+During those 10 s, apps that reconnected played straight to the Speaker. Their audio was
+unprocessed but not silent. When Tonelift started, it took the default back. One sink, no
+`auto_null`, no HDMI, no restart loop.
+
+**B2.** Same recovery as B1, through `PartOf`. The audit log now has the loss:
+`stop: "stopped (audio pipeline lost: lost the connection to PipeWire: connection error)"`,
+followed by `start` (the F2 fix).
+
+**B3.**
+
+| Jack | Output | Time | Moved by |
+|---|---|---|---|
+| unplugged | Speaker | 0.10 s | WirePlumber; Tonelift followed (`session-manager`) |
+| plugged | Headphones | 0.10 s | Tonelift (`daemon`) |
+| unplugged | Speaker | — | WirePlumber; Tonelift followed (`session-manager`) |
+
+**Rollback.** After each run the default, the card profile, WirePlumber's three state
+files, the user's settings and the user's audit log were byte-identical to the baseline.
+The user's daemon was then started again from the installed binary.
+
+**A harness bug, found and fixed.** In the earlier B3 runs the event recorder
+(`pactl subscribe`) was not stopped: only its subshell was killed. The recorder ran on,
+idle, until PipeWire restarted in B1. It touched no audio. It now runs in its own process
+group and is stopped with it, and no recorder was left after this B3.
+
 ### Still open
 
 - F3 above (apps reconnecting after a PipeWire restart).
