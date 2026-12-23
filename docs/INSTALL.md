@@ -50,7 +50,8 @@ If `~/.local/bin` is not in your `PATH`, the installer says so.
 ## Starting Tonelift
 
 Run `tlift` to open the UI; it starts the audio daemon. Or start it without the UI:
-`tlift start`. Either way, Tonelift becomes your default output while its power is on.
+`tlift start`. Either way, everything you play goes through Tonelift while its power is on.
+Your device stays the default output, so the system volume works on it as usual.
 
 **With your session (optional).** The installer puts the service in place but does not
 turn it on, because that routes your audio through Tonelift at every login. When you want it:

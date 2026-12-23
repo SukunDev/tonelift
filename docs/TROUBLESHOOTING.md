@@ -6,23 +6,25 @@ First look: `tlift status` says what the daemon is doing. Its log is
 
 ## No sound, or sound without effects
 
-- **Is Tonelift the default output?** `pactl get-default-sink` should print `tonelift_sink` while
-  power is on. If not, turn power on (`space` in the UI, or `tlift set --power 1`).
-- **Is the right device chosen?** `tlift status` shows the output. Change it with `o` in
-  the UI or `tlift set --output "headphones"`.
+- **Is power on?** Apps should play to "Tonelift Audio Enhancer" (`pavucontrol`, Playback).
+  If not, turn power on (`space` in the UI, or `tlift set --power 1`). Your device stays the
+  default output either way: Tonelift is a WirePlumber smart filter in front of it.
+- **Is the right device chosen?** Tonelift plays to the system default device. `tlift status`
+  shows it. Change it with `o` in the UI, `tlift set --output "headphones"`, or your desktop's
+  sound settings: all of them set the system default, and Tonelift follows.
 - **A/B bypass on?** The UI shows A/B highlighted; `tlift set --bypass 0`.
 - **An app that picks its own device** (some browsers, games, DAWs) plays past Tonelift.
   Choose "Tonelift Audio Enhancer" as its output device.
-- **Too quiet or too loud when Tonelift turns on:** tlift sets its sink and stream to 100% at
-  start. If something else changed them later, `pavucontrol` shows both
-  ("Tonelift Audio Enhancer" under Output Devices, "Tonelift" under Playback).
+- **Too quiet or too loud when Tonelift turns on:** the system volume works on your device as
+  usual. Tonelift's own sink and stream are set to 100% at start; if something else changed
+  them later, `pavucontrol` shows both ("Tonelift Audio Enhancer" under Output Devices,
+  "Tonelift" under Playback).
 
-## Audio is stuck on a device that no longer exists
+## The default output is "Tonelift Audio Enhancer"
 
-If Tonelift was killed (not stopped) while it was the default output, the system default may
-still point at its sink. PipeWire normally falls back by itself; if not:
-`pactl set-default-sink <your device>` (`tlift devices` lists them), or start Tonelift and stop it
-again with `tlift stop`, which always hands the default back.
+Tonelift 0.1.0-rc2 and older made their sink the default output. If one of them was killed,
+the system may still remember it. Starting a newer Tonelift hands the default back to your
+device; so does `pactl set-default-sink <your device>` (`tlift devices` lists them).
 
 ## "the Tonelift daemon is not running"
 
@@ -72,8 +74,8 @@ At login the sound card's devices can appear a moment after tlift starts. Toneli
 seconds for the device it should play to, reacting as soon as PipeWire reports it (the
 daemon log says "waiting up to 10s for ..." and "... appeared after 1.2s"). If it does not
 appear in time, Tonelift plays on another device, never on PipeWire's placeholder `auto_null`
-while a real device exists, and moves to the right one the moment it appears. These moves
-leave your default output alone while power is off.
+while a real device exists. Once Tonelift runs, it plays to whatever the session manager makes
+the default device.
 
 ## Tonelift stopped by itself
 
@@ -84,10 +86,9 @@ start it again with `tlift start` or `S` in the UI.
 
 ## Audio went through Tonelift although power was off
 
-This can follow a crash: the session manager remembers Tonelift's sink as your default and
-picks it again when Tonelift comes back. Tonelift checks for that when it starts with power off
-and hands the default back to your device. If you still see it, `tlift set --power 0` or
-`pactl set-default-sink <device>` fixes it, and please report it.
+Power off disables Tonelift's smart filter (WirePlumber's `filters` metadata,
+`pw-metadata -n filters`), and WirePlumber moves the apps to the device. If an app stays on
+Tonelift, `tlift set --power 0` again or move the app in `pavucontrol`, and please report it.
 
 ## The UI says "not connected to the Tonelift daemon"
 
