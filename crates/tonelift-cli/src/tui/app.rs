@@ -31,8 +31,43 @@ pub enum Control {
     Advanced(usize),
 }
 
+/// The fine step of every numeric control, and the precision values are shown with. FxSound's
+/// effects have 127 levels over 0..10, so each step changes the sound.
+const FINE_PER_UNIT: f64 = 10.0;
+
+/// `v` on the fine grid (divided rather than multiplied, so 0.3 is exactly 0.3).
+fn fine(v: f64) -> f64 {
+    (v * FINE_PER_UNIT).round() / FINE_PER_UNIT
+}
+
+/// Where a slider's cap is drawn, in halves of a cell: `t` (0..1) along `width` cells.
+/// Clicking a cell and drawing the value it gives always puts the cap in that cell.
+pub fn fader_half(t: f64, width: u16) -> u16 {
+    (t.clamp(0.0, 1.0) * (width * 2).saturating_sub(1) as f64).round() as u16
+}
+
+/// How far a key press or a turn of the wheel moves a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// 0.1.
+    Fine,
+    /// The control's own coarse step, onto its grid.
+    Coarse,
+}
+
 impl Control {
-    /// (min, max, step, default) for controls with a numeric value.
+    pub fn name(self) -> String {
+        match self {
+            Control::Power => "Power".into(),
+            Control::Preset => "Preset".into(),
+            Control::Output => "Output".into(),
+            Control::Effect(i) => EFFECTS[i].into(),
+            Control::Band(i) => format!("Band {}", i + 1),
+            Control::Advanced(i) => ADVANCED[i].into(),
+        }
+    }
+
+    /// (min, max, coarse step, default) for controls with a numeric value.
     pub fn range(self) -> Option<(f64, f64, f64, f64)> {
         match self {
             Control::Effect(_) => Some((0.0, 10.0, 1.0, 0.0)),
@@ -89,6 +124,8 @@ pub enum Hit {
     Bypass,
     /// A control's label: clicking only focuses it.
     Focus(Control),
+    /// A control's number: clicking it types a new one.
+    Value(Control),
     /// A horizontal slider; the track spans the rect's width.
     Slider(Control, Rect),
     /// The equalizer: one column per band (the first `bands`), +12 dB at `area.y`,
@@ -96,6 +133,42 @@ pub enum Hit {
     Eq { area: Rect, columns: [(u16, u16); MAX_BANDS], bands: usize },
     /// Fewer (-1) or more (+1) equalizer bands.
     Bands(i8),
+}
+
+/// The highest recent level of each spectrum bar: held for a moment, then falling.
+#[derive(Default)]
+pub struct Peaks {
+    levels: Vec<(f32, Instant)>,
+    updated: Option<Instant>,
+}
+
+impl Peaks {
+    const HOLD: Duration = Duration::from_millis(350);
+    /// Of the full height, per second.
+    const FALL: f32 = 0.5;
+
+    pub fn update(&mut self, levels: &[f32], now: Instant) -> impl Iterator<Item = f32> + '_ {
+        if self.levels.len() != levels.len() {
+            self.levels = vec![(0.0, now); levels.len()];
+        }
+        let since = self.updated.replace(now).map_or(0.0, |t| (now - t).as_secs_f32());
+        for ((peak, at), &level) in self.levels.iter_mut().zip(levels) {
+            if level >= *peak {
+                (*peak, *at) = (level, now);
+            } else if now - *at > Self::HOLD {
+                *peak = (*peak - Self::FALL * since).max(level);
+            }
+        }
+        self.levels.iter().map(|(peak, _)| *peak)
+    }
+}
+
+/// What the mouse is dragging.
+#[derive(Clone, Copy, Debug)]
+enum Drag {
+    Slider(Control, Rect),
+    /// One equalizer band, with the row the mouse was last on.
+    Band { band: usize, row: u16 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,18 +209,21 @@ pub struct App {
     pub focus: Control,
     pub view: Option<View>,
     pub hits: Vec<(Rect, Hit)>,
-    drag: Option<Hit>,
+    drag: Option<Drag>,
     message: Option<(String, Instant)>,
     pub actions: Vec<Action>,
     /// Terminal height, to pick a view when the user has not chosen one.
     pub height: u16,
     /// Name being typed for "save preset", while the prompt is open.
     pub prompt: Option<String>,
+    /// A control's new value being typed, while that prompt is open.
+    pub entry: Option<(Control, String)>,
     /// A name the user was warned already belongs to another preset; entering it again
     /// replaces that preset.
     pub confirm_overwrite: Option<String>,
     /// Spectrum bands the last frame had room for.
     pub spectrum_bands: usize,
+    pub peaks: Peaks,
 }
 
 impl App {
@@ -173,8 +249,10 @@ impl App {
             actions: Vec::new(),
             height: 40,
             prompt: None,
+            entry: None,
             confirm_overwrite: None,
             spectrum_bands: 0,
+            peaks: Peaks::default(),
         }
     }
 
@@ -191,6 +269,9 @@ impl App {
         }
         if let Control::Band(b) = self.focus {
             self.focus = Control::Band(b.min(self.settings.num_bands - 1));
+        }
+        if matches!(self.entry, Some((Control::Band(b), _)) if b >= self.settings.num_bands) {
+            self.entry = None;
         }
     }
 
@@ -246,6 +327,45 @@ impl App {
             }
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => self.prompt = None,
             KeyCode::Char(c) if text.chars().count() < tonelift_daemon::store::MAX_PRESET_NAME => text.push(c),
+            _ => {}
+        }
+    }
+
+    /// Starts typing an exact value for `c`.
+    pub fn open_entry(&mut self, c: Control) {
+        if c.range().is_some() {
+            self.focus = c;
+            self.entry = Some((c, String::new()));
+        }
+    }
+
+    fn on_entry_key(&mut self, key: KeyEvent) {
+        let Some((c, text)) = self.entry.as_mut() else { return };
+        let c = *c;
+        match key.code {
+            KeyCode::Esc => self.entry = None,
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => self.entry = None,
+            KeyCode::Enter => {
+                let Some((min, max, ..)) = c.range() else { return };
+                if text.is_empty() {
+                    self.entry = None;
+                    return;
+                }
+                match text.parse::<f64>() {
+                    Ok(v) if (min..=max).contains(&v) => {
+                        self.entry = None;
+                        self.set_value(c, v);
+                    }
+                    // The prompt stays open, to correct it.
+                    _ => self.notify(format!("{} takes a number from {min} to {max}", c.name())),
+                }
+            }
+            KeyCode::Backspace => {
+                text.pop();
+            }
+            // A decimal comma is as good as a point.
+            KeyCode::Char(',') if text.len() < 6 => text.push('.'),
+            KeyCode::Char(ch) if (ch.is_ascii_digit() || "+-.".contains(ch)) && text.len() < 6 => text.push(ch),
             _ => {}
         }
     }
@@ -340,8 +460,8 @@ impl App {
     }
 
     pub fn set_value(&mut self, c: Control, v: f64) {
-        let Some((min, max, step, _)) = c.range() else { return };
-        let v = ((v / step).round() * step).clamp(min, max);
+        let Some((min, max, ..)) = c.range() else { return };
+        let v = fine(v).clamp(min, max);
         if c == Control::Advanced(2) {
             // FxSound's Filter Q also returns every band to its default frequency.
             if self.settings.q_multiplier != v {
@@ -357,10 +477,14 @@ impl App {
         }
     }
 
-    /// Steps a value; a fractional value from a preset snaps to the grid first.
-    pub fn nudge(&mut self, c: Control, dir: f64) {
+    /// Steps a value, starting from what is shown (a preset's 3.94 shows as 3.9). A coarse
+    /// step from between two of its steps goes to the next one.
+    pub fn nudge(&mut self, c: Control, dir: f64, by: Step) {
         let Some((_, _, step, _)) = c.range() else { return };
-        let v = c.get(&self.settings);
+        let v = fine(c.get(&self.settings));
+        if by == Step::Fine {
+            return self.set_value(c, v + dir / FINE_PER_UNIT);
+        }
         let snapped = (v / step).round() * step;
         let target = if (snapped - v).abs() > 1e-9 && (snapped - v).signum() == dir.signum() {
             snapped
@@ -420,6 +544,10 @@ impl App {
         if self.prompt.is_some() {
             return self.on_prompt_key(key);
         }
+        if self.entry.is_some() {
+            return self.on_entry_key(key);
+        }
+        let step = if key.modifiers.contains(KeyModifiers::SHIFT) { Step::Coarse } else { Step::Fine };
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let vertical = matches!(self.focus, Control::Band(_));
         match key.code {
@@ -446,30 +574,32 @@ impl App {
             }
             KeyCode::Tab => self.move_group(true),
             KeyCode::BackTab => self.move_group(false),
-            KeyCode::Up | KeyCode::Char('k') if vertical => self.nudge(self.focus, 1.0),
-            KeyCode::Down | KeyCode::Char('j') if vertical => self.nudge(self.focus, -1.0),
+            KeyCode::Up | KeyCode::Char('k') if vertical => self.nudge(self.focus, 1.0, step),
+            KeyCode::Down | KeyCode::Char('j') if vertical => self.nudge(self.focus, -1.0, step),
             KeyCode::Left | KeyCode::Char('h') if vertical => self.move_focus(-1),
             KeyCode::Right | KeyCode::Char('l') if vertical => self.move_focus(1),
+            KeyCode::PageUp => self.nudge(self.focus, 1.0, Step::Coarse),
+            KeyCode::PageDown => self.nudge(self.focus, -1.0, Step::Coarse),
             KeyCode::Up | KeyCode::Char('k') => self.move_focus(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_focus(1),
-            KeyCode::Left | KeyCode::Char('h') => self.adjust_focused(-1),
-            KeyCode::Right | KeyCode::Char('l') => self.adjust_focused(1),
+            KeyCode::Left | KeyCode::Char('h') => self.adjust_focused(-1, step),
+            KeyCode::Right | KeyCode::Char('l') => self.adjust_focused(1, step),
             KeyCode::Enter => match self.focus {
                 Control::Power => self.toggle_power(),
                 Control::Preset => self.select_preset(1),
                 Control::Output => self.select_output(1),
-                _ => {}
+                c => self.open_entry(c),
             },
             _ => {}
         }
     }
 
-    fn adjust_focused(&mut self, dir: isize) {
+    fn adjust_focused(&mut self, dir: isize, step: Step) {
         match self.focus {
             Control::Power => self.toggle_power(),
             Control::Preset => self.select_preset(dir),
             Control::Output => self.select_output(dir),
-            c => self.nudge(c, dir as f64),
+            c => self.nudge(c, dir as f64, step),
         }
     }
 
@@ -479,7 +609,7 @@ impl App {
     }
 
     pub fn on_mouse(&mut self, ev: MouseEvent) {
-        if self.prompt.is_some() {
+        if self.prompt.is_some() || self.entry.is_some() {
             return;
         }
         let (col, row) = (ev.column, ev.row);
@@ -502,30 +632,46 @@ impl App {
                     Hit::View(v) => self.view = Some(v),
                     Hit::Bypass => self.toggle_bypass(),
                     Hit::Focus(c) => self.focus = c,
+                    Hit::Value(c) => self.open_entry(c),
                     Hit::Bands(d) => self.change_bands(d as isize),
-                    Hit::Slider(..) | Hit::Eq { .. } => {
-                        self.drag = Some(hit);
-                        self.drag_to(hit, col, row);
+                    // A click in the equalizer only selects the band, so a stray one changes
+                    // nothing; dragging up or down from there moves its gain.
+                    Hit::Eq { columns, bands, .. } => {
+                        if let Some(b) = band_at(&columns[..bands], col) {
+                            self.focus = Control::Band(b);
+                            self.drag = Some(Drag::Band { band: b, row });
+                        }
+                    }
+                    Hit::Slider(c, track) => {
+                        self.drag = Some(Drag::Slider(c, track));
+                        // Pressing the knob takes hold of it: a cell covers several values,
+                        // so setting the cell's own would lose the exact one.
+                        if !self.grab_knob(c, track, col) {
+                            self.drag_to(Drag::Slider(c, track), col, row, Step::Fine);
+                        }
                     }
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(hit) = self.drag {
-                    self.drag_to(hit, col, row);
+                if let Some(drag) = self.drag {
+                    let by = if ev.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) { Step::Coarse } else { Step::Fine };
+                    self.drag_to(drag, col, row, by);
                 }
             }
             MouseEventKind::Up(_) => self.drag = None,
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let dir = if ev.kind == MouseEventKind::ScrollUp { 1 } else { -1 };
+                // Many terminals keep Shift+wheel for themselves, so Ctrl and Alt work too.
+                let step = if ev.modifiers.is_empty() { Step::Fine } else { Step::Coarse };
                 match self.hit_at(col, row) {
-                    Some(Hit::Slider(c, _)) => {
+                    Some(Hit::Slider(c, _) | Hit::Value(c) | Hit::Focus(c)) => {
                         self.focus = c;
-                        self.nudge(c, dir as f64);
+                        self.nudge(c, dir as f64, step);
                     }
                     Some(Hit::Eq { columns, bands, .. }) => {
-                        if let Some(b) = band_at(&columns[..bands], col, false) {
+                        if let Some(b) = band_at(&columns[..bands], col) {
                             self.focus = Control::Band(b);
-                            self.nudge(Control::Band(b), dir as f64);
+                            self.nudge(Control::Band(b), dir as f64, step);
                         }
                     }
                     Some(Hit::PresetPrev | Hit::PresetNext) => self.select_preset(-dir),
@@ -537,42 +683,44 @@ impl App {
         }
     }
 
-    fn drag_to(&mut self, hit: Hit, col: u16, row: u16) {
-        match hit {
-            Hit::Slider(c, track) => {
+    /// Whether `col` is where the slider's cap is drawn now; focuses it if so. Not at the
+    /// ends of the track, where a click means the minimum or maximum.
+    fn grab_knob(&mut self, c: Control, track: Rect, col: u16) -> bool {
+        let Some((min, max, ..)) = c.range() else { return false };
+        let cell = col.saturating_sub(track.x);
+        let knob = fader_half((c.get(&self.settings) - min) / (max - min), track.width) / 2;
+        if cell == 0 || cell >= track.width.saturating_sub(1) || knob != cell {
+            return false;
+        }
+        self.focus = c;
+        true
+    }
+
+    fn drag_to(&mut self, drag: Drag, col: u16, row: u16, by: Step) {
+        match drag {
+            Drag::Slider(c, track) => {
                 let Some((min, max, ..)) = c.range() else { return };
                 let span = track.width.saturating_sub(1).max(1) as f64;
                 let t = (col.saturating_sub(track.x) as f64 / span).clamp(0.0, 1.0);
                 self.focus = c;
                 self.set_value(c, min + t * (max - min));
             }
-            Hit::Eq { area, columns, bands } => {
-                // Dragging sideways paints across bands, like drawing the curve.
-                let Some(b) = band_at(&columns[..bands], col, true) else { return };
-                let span = area.height.saturating_sub(1).max(1) as f64;
-                let t = (row.saturating_sub(area.y) as f64 / span).clamp(0.0, 1.0);
-                self.focus = Control::Band(b);
-                self.set_value(Control::Band(b), 12.0 - t * 24.0);
+            // Only the band that was picked up moves, however far sideways the mouse goes. A
+            // row is worth a step, not its share of the scale: that would be 1 to 3 dB, as the
+            // terminal reports the mouse by whole rows.
+            Drag::Band { band, row: last } => {
+                let rows = last as f64 - row as f64;
+                if rows != 0.0 {
+                    let per_row = if by == Step::Fine { 1.0 / FINE_PER_UNIT } else { 1.0 };
+                    self.set_value(Control::Band(band), fine(self.settings.gains[band]) + rows * per_row);
+                    self.drag = Some(Drag::Band { band, row });
+                }
             }
-            _ => {}
         }
     }
 }
 
-/// The band whose column contains `col`; with `nearest`, the closest one otherwise.
-fn band_at(columns: &[(u16, u16)], col: u16, nearest: bool) -> Option<usize> {
-    if let Some(i) = columns.iter().position(|&(a, b)| col >= a && col < b) {
-        return Some(i);
-    }
-    if !nearest {
-        return None;
-    }
-    columns
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, (a, b))| {
-            let mid = (a + b) / 2;
-            mid.abs_diff(col)
-        })
-        .map(|(i, _)| i)
+/// The band whose column contains `col`.
+fn band_at(columns: &[(u16, u16)], col: u16) -> Option<usize> {
+    columns.iter().position(|&(a, b)| col >= a && col < b)
 }

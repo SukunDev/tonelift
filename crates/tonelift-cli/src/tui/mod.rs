@@ -54,10 +54,9 @@ pub fn run(opts: Options) -> Result<()> {
     let mut app = App::new(Vec::new(), client.devices()?, &state.output);
     app.set_presets(client.presets()?);
     app.sync(&state);
-    let layout = client.status()?.layout;
     app.notify(match started {
-        Started::New(_) => format!("Tonelift started ({layout}). q closes this window and audio keeps going; Q stops Tonelift."),
-        Started::Already(_) => format!("Connected to Tonelift ({layout}). q closes this window; Q stops Tonelift."),
+        Started::New(_) => "Started · q closes, audio keeps going · Q stops",
+        Started::Already(_) => "Connected · q closes, audio keeps going · Q stops",
     });
 
     let mut link = Link { client: Some(client), revision: state.revision, last_attempt: Instant::now(), opts };
@@ -317,6 +316,37 @@ mod tests {
     }
 
     #[test]
+    fn lite_gives_the_spectrum_the_full_width() {
+        let mut a = app();
+        a.view = Some(super::app::View::Lite);
+        for (w, h) in [(60, 14), (60, 17), (80, 20), (80, 24), (140, 40), (240, 60)] {
+            let snap = render(&mut a, w, h);
+            for c in (0..5).map(Control::Effect) {
+                assert!(slider_track(&a, c).width >= 4, "{w}x{h}");
+            }
+            assert!(snap.contains("Bass Boost"), "{w}x{h}:\n{snap}");
+            // From 17 rows up the two are stacked, and the sliders get the width as well.
+            let stacked = slider_track(&a, Control::Effect(0)).width > w / 2;
+            assert_eq!(stacked, h >= 17, "{w}x{h}:\n{snap}");
+            assert!(snap.contains("Spectrum") && a.spectrum_bands > 0);
+            assert!(a.spectrum_bands <= 32);
+        }
+    }
+
+    #[test]
+    fn peaks_hold_then_fall_to_the_bar() {
+        use std::time::{Duration, Instant};
+        let (mut p, t) = (super::app::Peaks::default(), Instant::now());
+        let mut at = |level: f32, ms: u64| p.update(&[level], t + Duration::from_millis(ms)).next().unwrap();
+        assert_eq!(at(0.8, 0), 0.8);
+        assert_eq!(at(0.2, 300), 0.8);
+        let falling = at(0.2, 600);
+        assert!(falling < 0.8 && falling > 0.2);
+        assert_eq!(at(0.2, 5000), 0.2);
+        assert_eq!(at(0.9, 5020), 0.9);
+    }
+
+    #[test]
     fn click_and_drag_slider() {
         let mut a = app();
         render(&mut a, 100, 34);
@@ -327,25 +357,53 @@ mod tests {
         assert_eq!(a.settings.bass, 0.0);
         a.on_mouse(mouse(MouseEventKind::Up(MouseButton::Left), t.x, t.y));
         a.on_mouse(mouse(MouseEventKind::ScrollUp, t.x + 2, t.y));
-        assert_eq!(a.settings.bass, 1.0);
+        assert_eq!(a.settings.bass, 0.1);
         assert_eq!(a.focus, Control::Effect(4));
-        assert!(matches!(a.actions.last(), Some(Action::Apply(s)) if s.bass == 1.0));
+        assert!(matches!(a.actions.last(), Some(Action::Apply(s)) if s.bass == 0.1));
     }
 
     #[test]
-    fn drag_paints_eq_curve() {
+    fn a_stray_click_in_the_equalizer_changes_nothing() {
         let mut a = app();
+        a.set_value(Control::Band(3), 5.3);
+        a.actions.clear();
+        render(&mut a, 100, 34);
+        let before = a.settings.gains;
+        let (area, columns) = a.hits.iter().find_map(|(_, h)| match h { Hit::Eq { area, columns, .. } => Some((*area, *columns)), _ => None }).unwrap();
+        for (b, column) in columns.iter().enumerate().take(10) {
+            for row in area.y..area.bottom() {
+                a.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), column.0 + 1, row));
+                a.on_mouse(mouse(MouseEventKind::Up(MouseButton::Left), column.0 + 1, row));
+                assert_eq!(a.focus, Control::Band(b), "a click selects the band");
+            }
+        }
+        assert_eq!(a.settings.gains, before);
+        assert!(a.actions.is_empty());
+    }
+
+    #[test]
+    fn dragging_moves_one_band_from_its_gain() {
+        let mut a = app();
+        a.set_value(Control::Band(3), 5.3);
         render(&mut a, 100, 34);
         let (area, columns) = a.hits.iter().find_map(|(_, h)| match h { Hit::Eq { area, columns, .. } => Some((*area, *columns)), _ => None }).unwrap();
-        let top = area.y;
-        a.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), columns[0].0, top));
-        for c in &columns[1..5] {
-            a.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), c.0 + 1, top));
-        }
-        assert!(a.settings.gains[..5].iter().all(|g| *g == 12.0), "{:?}", a.settings.gains);
-        a.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), columns[9].0, area.bottom() - 1));
-        assert_eq!(a.settings.gains[9], -12.0);
-        assert_eq!(a.focus, Control::Band(9));
+        let before = a.settings.gains;
+        // Picked up away from its tip: it does not jump there.
+        let row = area.bottom() - 3;
+        a.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), columns[3].0 + 1, row));
+        a.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), columns[3].0 + 1, row - 1));
+        assert_eq!(a.settings.gains[3], 5.4, "0.1 a row");
+        // Drifting over the other bands leaves them alone; going back restores the gain.
+        a.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), columns[7].0 + 1, row - 1));
+        a.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), columns[7].0 + 1, row));
+        assert_eq!(a.settings.gains, before);
+        // With Ctrl, 1 dB a row, up to the limit.
+        let ctrl = |row| MouseEvent { modifiers: KeyModifiers::CONTROL, ..mouse(MouseEventKind::Drag(MouseButton::Left), columns[3].0 + 1, row) };
+        a.on_mouse(ctrl(row - 2));
+        assert_eq!(a.settings.gains[3], 7.3);
+        a.on_mouse(ctrl(0));
+        assert_eq!((a.settings.gains[3], a.focus), (12.0, Control::Band(3)));
+        a.on_mouse(mouse(MouseEventKind::Up(MouseButton::Left), columns[3].0 + 1, 0));
         assert!(a.modified());
     }
 
@@ -395,10 +453,11 @@ mod tests {
         let key = |a: &mut App, c: KeyCode| a.on_key(KeyEvent::new(c, KeyModifiers::NONE));
         assert_eq!(a.focus, Control::Effect(0));
         let start = a.settings.fidelity; // 3.94 from the General preset
+        key(&mut a, KeyCode::Left);
+        assert_eq!(a.settings.fidelity, 3.8, "steps from the 3.9 that is shown");
         key(&mut a, KeyCode::Right);
-        assert_eq!(a.settings.fidelity, 4.0, "a fractional preset value snaps to the next step");
         key(&mut a, KeyCode::Right);
-        assert_eq!(a.settings.fidelity, 5.0);
+        assert_eq!(a.settings.fidelity, 4.0);
         key(&mut a, KeyCode::Char('r'));
         assert_eq!(a.settings.fidelity, start);
         key(&mut a, KeyCode::Tab); // to the EQ
@@ -406,13 +465,223 @@ mod tests {
         key(&mut a, KeyCode::Up);
         key(&mut a, KeyCode::Right);
         key(&mut a, KeyCode::Down);
-        assert_eq!((a.settings.gains[0], a.focus), (1.0, Control::Band(1)));
+        assert_eq!((a.settings.gains[0], a.focus), (0.1, Control::Band(1)));
         key(&mut a, KeyCode::Char('b'));
         assert_eq!(a.actions.last(), Some(&Action::Bypass(true)));
         key(&mut a, KeyCode::Char('q'));
         assert_eq!(a.actions.last(), Some(&Action::Quit));
         key(&mut a, KeyCode::Char('Q'));
         assert_eq!(a.actions.last(), Some(&Action::StopDaemon));
+    }
+
+    #[test]
+    fn fine_and_coarse_steps_on_every_control() {
+        let controls = (0..5).map(Control::Effect).chain([Control::Band(3)]).chain((0..4).map(Control::Advanced));
+        for c in controls {
+            let mut a = app();
+            let (min, max, coarse, _) = c.range().unwrap();
+            assert!(coarse == 1.0 || coarse == 0.5);
+            let press = |a: &mut App, code, m| a.on_key(KeyEvent::new(code, m));
+            let (up, down) = if matches!(c, Control::Band(_)) { (KeyCode::Up, KeyCode::Down) } else { (KeyCode::Right, KeyCode::Left) };
+            a.focus = c;
+            a.set_value(c, min);
+            for i in 1..=7 {
+                press(&mut a, up, KeyModifiers::NONE);
+                // Exactly the decimal number, with no 0.30000000000000004 in the settings file.
+                assert_eq!(c.get(&a.settings), ((min * 10.0) as i32 + i) as f64 / 10.0, "{c:?}");
+            }
+            press(&mut a, down, KeyModifiers::NONE);
+            assert_eq!(c.get(&a.settings), ((min * 10.0) as i32 + 6) as f64 / 10.0);
+            // Coarse: to the next coarse step, then on by whole ones.
+            press(&mut a, up, KeyModifiers::SHIFT);
+            let next = min + 1.0; // from 0.6, the next step of 1 and of 0.5 alike
+            assert_eq!(c.get(&a.settings), next, "{c:?}");
+            press(&mut a, KeyCode::PageUp, KeyModifiers::NONE);
+            assert_eq!(c.get(&a.settings), next + coarse);
+            press(&mut a, KeyCode::PageDown, KeyModifiers::NONE);
+            assert_eq!(c.get(&a.settings), next);
+            a.set_value(c, max);
+            press(&mut a, up, KeyModifiers::NONE);
+            assert_eq!(c.get(&a.settings), max);
+        }
+    }
+
+    #[test]
+    fn typing_an_exact_value() {
+        let mut a = app();
+        let key = |a: &mut App, c: KeyCode| a.on_key(KeyEvent::new(c, KeyModifiers::NONE));
+        let enter = |a: &mut App, text: &str| {
+            for c in text.chars() {
+                key(a, KeyCode::Char(c));
+            }
+            key(a, KeyCode::Enter);
+        };
+        a.focus = Control::Band(2);
+        key(&mut a, KeyCode::Enter);
+        for c in "-3,q7".chars() {
+            key(&mut a, KeyCode::Char(c)); // a decimal comma; 'q' neither types nor quits
+        }
+        let snap = render(&mut a, 100, 34);
+        assert!(snap.contains("Band 3 (-12 to 12): -3.7█"), "{snap}");
+        key(&mut a, KeyCode::Enter);
+        assert_eq!(a.settings.gains[2], -3.7);
+        assert!(a.entry.is_none());
+        assert!(matches!(a.actions.as_slice(), [Action::Apply(s)] if s.gains[2] == -3.7));
+        assert!(render(&mut a, 100, 34).contains("-3.7"));
+
+        // Out of range or not a number: nothing changes, and it can be corrected.
+        key(&mut a, KeyCode::Enter);
+        enter(&mut a, "13");
+        assert_eq!(a.settings.gains[2], -3.7);
+        assert!(a.message().unwrap().contains("from -12 to 12"));
+        key(&mut a, KeyCode::Backspace);
+        enter(&mut a, ".5");
+        assert_eq!(a.settings.gains[2], 1.5);
+        key(&mut a, KeyCode::Enter);
+        enter(&mut a, "--");
+        assert!(a.entry.is_some());
+        key(&mut a, KeyCode::Esc);
+        assert_eq!((a.settings.gains[2], a.entry.is_none(), a.actions.len()), (1.5, true, 2));
+
+        // Clicking a number types a new one, rather than jumping to the end of the slider.
+        for c in [Control::Effect(1), Control::Band(5), Control::Advanced(0)] {
+            render(&mut a, 100, 34);
+            let r = a.hits.iter().find(|(_, h)| *h == Hit::Value(c)).unwrap().0;
+            let before = c.get(&a.settings);
+            a.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), r.right() - 1, r.y));
+            assert_eq!(c.get(&a.settings), before);
+            assert_eq!(a.focus, c);
+            enter(&mut a, "2.3");
+            assert_eq!(c.get(&a.settings), 2.3);
+        }
+    }
+
+    #[test]
+    fn mouse_keeps_and_tunes_exact_values() {
+        let mut a = app();
+        a.set_value(Control::Effect(4), 4.6);
+        render(&mut a, 100, 34);
+        // Pressing the knob takes hold of it without changing the value.
+        let t = slider_track(&a, Control::Effect(4));
+        let knob = t.x + super::app::fader_half(0.46, t.width) / 2;
+        a.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), knob, t.y));
+        assert_eq!((a.settings.bass, a.focus), (4.6, Control::Effect(4)));
+        a.on_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), knob + 1, t.y));
+        assert!(a.settings.bass > 4.6 && a.settings.bass < 5.5, "{}", a.settings.bass);
+        a.on_mouse(mouse(MouseEventKind::Up(MouseButton::Left), knob + 1, t.y));
+
+        // The wheel: 0.1, or a coarse step with a modifier; over the label as well.
+        a.set_value(Control::Effect(4), 4.6);
+        a.on_mouse(mouse(MouseEventKind::ScrollDown, t.x, t.y));
+        assert_eq!(a.settings.bass, 4.5);
+        a.on_mouse(mouse(MouseEventKind::ScrollUp, t.x - 14, t.y));
+        assert_eq!(a.settings.bass, 4.6);
+        a.on_mouse(MouseEvent { modifiers: KeyModifiers::CONTROL, ..mouse(MouseEventKind::ScrollUp, t.x, t.y) });
+        assert_eq!(a.settings.bass, 5.0);
+    }
+
+    #[test]
+    fn a_click_lands_where_the_value_is_drawn() {
+        let mut a = app();
+        for (w, h) in [(60, 30), (80, 34), (100, 34), (140, 50), (200, 60)] {
+            render(&mut a, w, h);
+            for c in (0..5).map(Control::Effect).chain((0..4).map(Control::Advanced)) {
+                // (On the narrowest terminal some have only their number.)
+                let Some(t) = a.hits.iter().find_map(|(_, h)| match h { Hit::Slider(x, t) if *x == c => Some(*t), _ => None }) else { continue };
+                let (min, max, ..) = c.range().unwrap();
+                for col in t.x..t.right() {
+                    let v = min + (col - t.x) as f64 / (t.width - 1) as f64 * (max - min);
+                    assert_eq!(t.x + super::app::fader_half((v - min) / (max - min), t.width) / 2, col);
+                }
+            }
+            let area = a.hits.iter().find_map(|(_, h)| match h { Hit::Eq { area, .. } => Some(*area), _ => None }).unwrap();
+            assert_eq!(area.height % 2, 1, "0 dB has a row of its own at {w}x{h}");
+        }
+    }
+
+    #[test]
+    fn values_stay_readable_at_every_size() {
+        // The widest gains, with the most bands: the focused one is always there in full.
+        let mut a = app();
+        for bands in [5, 10, 15, 20, 31] {
+            a.settings.set_num_bands(bands);
+            a.settings.gains = [-11.9; tonelift_dsp::MAX_BANDS];
+            for b in 0..bands {
+                a.focus = Control::Band(b);
+                a.settings.gains[b] = -10.7;
+                for w in [60, 80, 100, 140] {
+                    let snap = render(&mut a, w, 40);
+                    assert!(snap.contains("-10.7"), "{bands} bands, band {b}, width {w}:\n{snap}");
+                    assert!(!snap.contains("-11.9-") && !snap.contains("-10.7-"), "{bands} bands, width {w}:\n{snap}");
+                    assert!(snap.contains("Master Gain") && snap.contains("0.0 dB"), "width {w}:\n{snap}");
+                }
+                a.settings.gains[b] = -11.9;
+            }
+        }
+    }
+
+    #[test]
+    fn equalizer_labels_stay_put_and_whole() {
+        let mut a = app();
+        for bands in [5, 10, 15, 20, 31] {
+            a.settings.set_num_bands(bands);
+            for (w, h) in [(60, 30), (80, 32), (100, 34), (110, 38), (140, 50), (190, 48), (240, 60)] {
+                let labels = |a: &App| -> Vec<_> {
+                    let mut v: Vec<_> = a.hits.iter().filter_map(|(r, h)| match h { Hit::Value(Control::Band(b)) => Some((*b, *r)), _ => None }).collect();
+                    v.remove(0); // the selected band's, in the title
+                    v
+                };
+                a.settings.gains = [-11.9; tonelift_dsp::MAX_BANDS];
+                a.focus = Control::Band(0);
+                render(&mut a, w, h);
+                let first = labels(&a);
+                // Every band has its gain on a terminal of ordinary width.
+                if w >= 110 {
+                    assert_eq!(first.len(), bands, "{bands} bands at {w}x{h}");
+                }
+                for (i, (_, r)) in first.iter().enumerate() {
+                    assert_eq!(r.width, 5, "{bands} bands at {w}x{h}: cut off");
+                    // A space between any two on one row.
+                    assert!(first[i + 1..].iter().all(|(_, o)| o.y != r.y || o.x > r.right()), "{bands} bands at {w}x{h}");
+                }
+                for b in 0..bands {
+                    a.focus = Control::Band(b);
+                    render(&mut a, w, h);
+                    assert_eq!(labels(&a), first, "{bands} bands at {w}x{h}, band {b} selected");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn small_gain_changes_show_in_the_bars() {
+        let mut a = app();
+        for (w, h) in [(80, 32), (110, 38), (140, 50)] {
+            for bands in [10, 31] {
+                a.settings.set_num_bands(bands);
+                let mut bars = |v: f64| {
+                    a.settings.gains = [0.0; tonelift_dsp::MAX_BANDS];
+                    a.settings.gains[3] = v;
+                    let snap = render(&mut a, w, h);
+                    let area = a.hits.iter().find_map(|(_, h)| match h { Hit::Eq { area, .. } => Some(*area), _ => None }).unwrap();
+                    let rows: Vec<_> = snap.lines().skip(area.y as usize).take(area.height as usize).map(str::to_string).collect();
+                    (rows, area.height)
+                };
+                let height = bars(0.0).1;
+                // An eighth of a row, and never more than half a decibel.
+                let step = 12.0 / ((height - 1) / 2 * 8) as f64;
+                assert!(step <= 0.5, "{step} dB at {w}x{h}");
+                for sign in [1.0, -1.0] {
+                    let steps = (12.0 / step).round() as usize;
+                    for i in 0..steps {
+                        let (v, next) = (i as f64 * step * sign, (i + 1) as f64 * step * sign);
+                        assert_ne!(bars(v).0, bars(next).0, "{v} and {next} at {w}x{h}");
+                    }
+                }
+                assert_ne!(bars(0.0).0, bars(0.1).0);
+                assert_ne!(bars(0.1).0, bars(-0.1).0);
+            }
+        }
     }
 
     #[test]
