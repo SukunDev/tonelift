@@ -26,6 +26,9 @@ wait_for sh -c 'pw-metadata -n filters | grep -q Found'
 # A device, as every machine has one: without, the tests' own sinks become the default output.
 pactl load-module module-null-sink sink_name=ci_device >/dev/null
 pactl set-default-sink ci_device
+# WirePlumber saves this a moment later; a test checks that its saved state does not change.
+wait_for grep -q ci_device "$HOME/.local/state/wireplumber/default-nodes"
+wait_for grep -q ci_device "$HOME/.local/state/wireplumber/stream-properties"
 
 log=/tmp/tests.log
 cargo test --workspace --release --locked --no-fail-fast -- --show-output 2>&1 | tee "$log"
