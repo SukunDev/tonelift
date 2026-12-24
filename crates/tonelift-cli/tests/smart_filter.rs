@@ -90,6 +90,8 @@ impl Stack {
         wait_until("pipewire", || self.path("run/pipewire-0").exists());
         self.procs.push(self.spawn("wireplumber", &["--profile", "tonelift-test"]));
         self.procs.push(self.spawn("pipewire-pulse", &[]));
+        // (Not pactl yet: it can make the socket's folder just before the server does, which then fails.)
+        wait_until("pipewire-pulse's socket", || self.path("run/pulse/native").exists());
         wait_until("pipewire-pulse", || self.run("pactl", &["info"]).status.success());
         self.wait_for_wireplumber();
     }

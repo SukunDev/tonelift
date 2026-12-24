@@ -21,6 +21,8 @@ pipewire &
 wait_for test -S "$XDG_RUNTIME_DIR/pipewire-0"
 wireplumber --profile ci &
 pipewire-pulse &
+# (Not pactl yet: it can make the socket's folder just before the server does, which then fails.)
+wait_for test -S "$XDG_RUNTIME_DIR/pulse/native"
 wait_for pactl info
 wait_for sh -c 'pw-metadata -n filters | grep -q Found'
 # A device, as every machine has one: without, the tests' own sinks become the default output.
