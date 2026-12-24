@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push replaces the run of the one before.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Raise it on purpose: a new toolchain brings new clippy warnings, which fail the check.
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  check:
+    name: Clippy and tests (Debian 13)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: target/ci
+          key: check-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: check-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}-
+      - run: tools/ci/check.sh
+
+  archive:
+    name: Release archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: target/portable
+          key: archive-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: archive-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}-
+      - run: packaging/dist.sh --portable
+      - name: Install it on other distributions, with an app playing through it
+        run: tools/ci/try-archive.sh debian:13 fedora:43 ubuntu:26.04
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tonelift-x86_64-linux
+          path: target/dist/*.tar.gz*
+          retention-days: 14
