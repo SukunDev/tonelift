@@ -229,6 +229,9 @@ protocol and the daemon's lifecycle with a stand-in for the audio, and
 (start, status, set, restart, stop, SIGTERM, every layout, leaks). It is skipped without
 PipeWire.
 
+`tools/ci/check.sh` runs clippy and every test in a Debian 13 container with its own PipeWire
+(needs Docker), which is also what GitHub does on every push.
+
 ## License
 
 AGPL-3.0-or-later, the same as FxSound. The DSP code is a derivative of FxSound's engine,

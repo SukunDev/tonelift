@@ -5,7 +5,8 @@
 #
 #   dist.sh             builds here; the binary needs this system's glibc or newer
 #   dist.sh --portable  builds in a Debian 13 container (needs Docker), for releases: it runs
-#                       on every distribution with glibc 2.39 or newer
+#                       on every distribution with glibc 2.39 or newer. RUST_VERSION picks
+#                       the toolchain (default: the one installed here)
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
@@ -14,7 +15,7 @@ case "${1:-}" in
         cargo build --release --locked -p tonelift-cli
         bin=target/release/tlift ;;
     --portable)
-        rust=$(rustc --version | awk '{print $2}')
+        rust=${RUST_VERSION:-$(rustc --version | awk '{print $2}')}
         image="tonelift-release:$rust"
         docker build -q -t "$image" --build-arg "RUST_VERSION=$rust" -f packaging/release.Dockerfile packaging
         mkdir -p target/portable/cargo
@@ -31,7 +32,8 @@ if [ "${1:-}" = --portable ] && [ "$(printf '%s\n' 2.39 "$glibc" | sort -V | tai
     echo "error: the binary needs glibc $glibc; a portable one must run on 2.39" >&2
     exit 1
 fi
-version=$("$bin" --version | awk '{print $2}')
+# From the source, not the binary: this system may not have the libraries to run it.
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 name="tonelift-$version-$(uname -m)-linux"
 stage="target/dist/$name"
 rm -rf "$stage" && mkdir -p "$stage/bin" "$stage/docs"
