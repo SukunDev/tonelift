@@ -180,12 +180,25 @@ impl Store {
         if is_builtin(name) {
             bail!("{name:?} is a built-in preset; choose another name");
         }
-        // Replace an existing preset with that name, whatever its file is called.
-        let path = self.preset_file(name).unwrap_or_else(|| self.presets_dir().join(file_name(name)));
+        // Replace an existing preset with that name, whatever its file is called. Otherwise
+        // use a new file: different names can give the same file name.
+        let path = self.preset_file(name).unwrap_or_else(|| self.free_file(name));
         let sound = Sound::from(settings);
         let file = PresetFile { name: name.to_string(), effects: sound.effects, eq: sound.eq };
         write_atomic(&path, &toml::to_string(&file).context("cannot encode preset")?)?;
         Ok(path)
+    }
+
+    /// A file for a new preset: "late-night.toml", or "late-night-2.toml" and so on if that
+    /// is taken (by another preset, or by a file Tonelift cannot read).
+    fn free_file(&self, name: &str) -> PathBuf {
+        let stem = file_stem(name);
+        let taken = |p: &PathBuf| p.symlink_metadata().is_ok();
+        std::iter::once(format!("{stem}.toml"))
+            .chain((2u32..).map(|n| format!("{stem}-{n}.toml")))
+            .map(|f| self.presets_dir().join(f))
+            .find(|p| !taken(p))
+            .expect("some number is free")
     }
 
     /// One of the user's presets has this name (ignoring case).
@@ -236,10 +249,17 @@ fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// A safe file name for a preset: "Late Night!" -> "late-night.toml".
-fn file_name(name: &str) -> String {
+/// Longest file name stem, in bytes: file systems allow 255 for the whole name.
+const MAX_STEM: usize = 200;
+
+/// A safe file name for a preset, without the extension: "Late Night!" -> "late-night".
+/// Several names can give the same one.
+fn file_stem(name: &str) -> String {
     let mut s = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
+        if s.len() + c.len_utf8() > MAX_STEM {
+            break;
+        }
         if c.is_alphanumeric() {
             s.push(c);
         } else if !s.ends_with('-') {
@@ -247,7 +267,7 @@ fn file_name(name: &str) -> String {
         }
     }
     let s = s.trim_matches('-');
-    format!("{}.toml", if s.is_empty() { "preset" } else { s })
+    if s.is_empty() { "preset".into() } else { s.into() }
 }
 
 fn write_atomic(path: &Path, text: &str) -> Result<()> {
@@ -325,6 +345,32 @@ mod tests {
         assert!(problem.unwrap().contains("could not be moved"));
         assert!(store.save(&Saved::default()).is_err());
         assert_eq!(std::fs::read_to_string(store.settings_path()).unwrap(), "sound = 3");
+    }
+
+    #[test]
+    fn presets_with_similar_names_keep_their_own_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let with_bass = |bass| Settings { bass, ..Settings::default() };
+        let names = ["Late Night", "Late Night!", "late-night", "!!!", "???"];
+        for (i, name) in names.iter().enumerate() {
+            store.save_preset(name, &with_bass(i as f64 + 1.0)).unwrap();
+        }
+        // A file Tonelift cannot read is not replaced either.
+        let broken = store.presets_dir().join("mine.toml");
+        std::fs::write(&broken, "not a preset").unwrap();
+        store.save_preset("Mine", &with_bass(9.0)).unwrap();
+        assert_eq!(std::fs::read_to_string(&broken).unwrap(), "not a preset");
+        // Saving one again replaces that one only.
+        store.save_preset("LATE NIGHT!", &with_bass(8.0)).unwrap();
+        let bass = |n: &str| store.find_preset(n).unwrap().settings.bass;
+        assert_eq!(names.map(bass), [1.0, 8.0, 3.0, 4.0, 5.0]);
+        store.delete_preset("Late Night").unwrap();
+        assert_eq!(bass("Late Night!"), 8.0);
+        // The longest name, in letters of four bytes.
+        let long = "\u{20000}".repeat(MAX_PRESET_NAME);
+        store.save_preset(&long, &with_bass(7.0)).unwrap();
+        assert_eq!(bass(&long), 7.0);
     }
 
     #[test]
