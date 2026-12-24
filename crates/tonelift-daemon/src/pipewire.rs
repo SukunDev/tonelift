@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
-use tonelift_audio::devices::{self, Sink};
+use tonelift_audio::devices::{self, FilterSupport, Sink};
 use tonelift_dsp::Settings;
 
 use crate::protocol::Device;
@@ -26,8 +26,11 @@ pub struct PipeWireAudio {
     last_check: std::time::Instant,
     /// Since when Tonelift's output stream has not been linked to a device Tonelift can see.
     unlinked_since: Option<std::time::Instant>,
-    /// The filter's power could not be stated (WirePlumber is restarting): try again soon.
-    power_unstated: bool,
+    /// Since when the filter's power could not be stated (WirePlumber is restarting, or has
+    /// no smart filters): try again soon.
+    unstated_since: Option<std::time::Instant>,
+    /// Why Tonelift is not in the audio path although it should be able to.
+    route_problem: Option<&'static str>,
 }
 
 /// Without device events, how often to look at the devices anyway.
@@ -41,6 +44,14 @@ const UNLINKED_GRACE: std::time::Duration = std::time::Duration::from_millis(150
 const UNLINKED_RECHECK: std::time::Duration = std::time::Duration::from_millis(200);
 /// How often to try stating the filter's power again while WirePlumber is not there.
 const POWER_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
+/// The same once it is known that the session manager has no smart filters.
+const UNSUPPORTED_RECHECK: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long a session manager without smart filters may just be one that is starting.
+const SUPPORT_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+const NO_SMART_FILTERS: &str =
+    "effects are not applied: Tonelift needs WirePlumber 0.5 or newer, and this session manager has no smart filters";
+const NO_SESSION_MANAGER: &str = "effects may not be applied: WirePlumber is not running";
 /// How long the daemon waits at start-up for the device it should play to.
 const DEVICE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -63,8 +74,13 @@ impl PipeWireAudio {
             events,
             last_check: std::time::Instant::now(),
             unlinked_since: None,
-            power_unstated: false,
+            unstated_since: None,
+            route_problem: None,
         };
+        if route && lacks_smart_filters() {
+            a.unstated_since = Some(std::time::Instant::now());
+            a.set_route_problem(Some(NO_SMART_FILTERS));
+        }
         a.refresh_description(&devices::list_sinks().unwrap_or_default());
         Ok(a)
     }
@@ -124,7 +140,7 @@ impl Audio for PipeWireAudio {
             boost_gain: stats.boost_gain(),
             underruns: stats.underruns.load(Ordering::Relaxed),
             overruns: stats.overruns.load(Ordering::Relaxed),
-            error: stats.error(),
+            error: stats.error().or(self.route_problem.map(String::from)),
         }
     }
 
@@ -165,7 +181,7 @@ impl Audio for PipeWireAudio {
             Some(ev) => ev.take() || self.last_check.elapsed() >= CHECK_WITH_EVENTS,
             None => self.last_check.elapsed() >= CHECK_WITHOUT_EVENTS,
         } || (self.unlinked_since.is_some() && self.last_check.elapsed() >= UNLINKED_RECHECK)
-            || (self.power_unstated && self.last_check.elapsed() >= POWER_RECHECK);
+            || (self.unstated_since.is_some() && self.last_check.elapsed() >= self.power_recheck());
         if !due {
             return None;
         }
@@ -221,26 +237,50 @@ impl Audio for PipeWireAudio {
 impl PipeWireAudio {
     /// Keeps the filter's power as the user set it when WirePlumber restarts.
     fn check_power(&mut self) {
-        let unstated = match self.session.check_power() {
-            Ok(PowerCheck::Fine) => false,
+        let stated = match self.session.check_power() {
+            Ok(PowerCheck::Fine) => true,
             Ok(PowerCheck::Restated) => {
                 log("WirePlumber had lost Tonelift's power state (it restarted?); stated it again");
-                false
+                true
             }
             Ok(PowerCheck::NoSessionManager) => {
-                if !self.power_unstated {
+                if self.unstated_since.is_none() {
                     log("WirePlumber is not there to state Tonelift's power to; trying again");
                 }
-                true
+                false
             }
             Err(e) => {
-                if !self.power_unstated {
+                if self.unstated_since.is_none() {
                     log(&format!("cannot check Tonelift's power state: {e:#}"));
                 }
-                true
+                false
             }
         };
-        self.power_unstated = unstated;
+        if stated {
+            self.unstated_since = None;
+            self.set_route_problem(None);
+            return;
+        }
+        // A restart of WirePlumber is over in a moment; past that, say what is wrong.
+        let since = *self.unstated_since.get_or_insert_with(std::time::Instant::now);
+        if since.elapsed() >= SUPPORT_GRACE {
+            match devices::filter_support() {
+                Ok(FilterSupport::No) => self.set_route_problem(Some(NO_SMART_FILTERS)),
+                Ok(FilterSupport::NoSessionManager) => self.set_route_problem(Some(NO_SESSION_MANAGER)),
+                Ok(FilterSupport::Yes) | Err(_) => {}
+            }
+        }
+    }
+
+    fn set_route_problem(&mut self, problem: Option<&'static str>) {
+        if self.route_problem != problem {
+            log(problem.unwrap_or("WirePlumber takes Tonelift as a smart filter again"));
+            self.route_problem = problem;
+        }
+    }
+
+    fn power_recheck(&self) -> std::time::Duration {
+        if self.route_problem == Some(NO_SMART_FILTERS) { UNSUPPORTED_RECHECK } else { POWER_RECHECK }
     }
 
     /// The session manager placed the output stream on `target`; Tonelift takes note (and
@@ -260,6 +300,18 @@ impl PipeWireAudio {
             by: Mover::SessionManager,
         })
     }
+}
+
+/// The session manager has no smart filters, and is not just starting.
+fn lacks_smart_filters() -> bool {
+    let since = std::time::Instant::now();
+    while matches!(devices::filter_support(), Ok(FilterSupport::No)) {
+        if since.elapsed() >= SUPPORT_GRACE {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
 }
 
 /// What to do about Tonelift's output stream after devices changed.
