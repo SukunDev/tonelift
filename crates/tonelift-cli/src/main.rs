@@ -1,5 +1,13 @@
 // Copyright (C) 2026  Tonelift contributors. AGPL-3.0-or-later.
 
+/// Like the standard `println!`, but a reader that went away (`tlift status | head -1`) is not
+/// an error. The command still finishes: `tlift restart` must not stop halfway.
+macro_rules! println {
+    ($($arg:tt)*) => {
+        crate::print_line(format_args!($($arg)*))
+    };
+}
+
 mod args;
 mod control;
 mod statusbar;
@@ -107,6 +115,16 @@ enum Command {
     },
     /// List output devices.
     Devices,
+}
+
+fn print_line(line: std::fmt::Arguments) {
+    use std::io::Write;
+    if let Err(e) = writeln!(std::io::stdout(), "{line}")
+        && e.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        eprintln!("cannot write to standard output: {e}");
+        std::process::exit(1);
+    }
 }
 
 fn main() -> Result<()> {

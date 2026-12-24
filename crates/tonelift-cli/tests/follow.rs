@@ -130,6 +130,19 @@ fn follow_ends_when_the_bar_goes_away() {
     }
 }
 
+/// `tlift status | head -1`: the reader leaves first, which is no error.
+#[test]
+fn output_to_a_closed_pipe_is_not_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let _d = Daemon::start(dir.path());
+    for args in [&["status"][..], &["status", "--json"], &["preset", "list"], &["preset", "load", "Music"]] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let out = tlift(dir.path()).args(args).stdout(writer).output().unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{args:?}: {} {}", out.status, String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 #[test]
 fn bar_formats() {
     let dir = tempfile::tempdir().unwrap();
