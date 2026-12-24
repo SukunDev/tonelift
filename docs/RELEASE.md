@@ -1,5 +1,31 @@
 # Releases
 
+## 0.1.0-rc4
+
+A **release candidate**. Since rc3: the redesigned UI, and fixes for what a review before 1.0
+found. The routing itself is the one of rc3. Changes: [CHANGELOG.md](../CHANGELOG.md).
+
+### What was verified
+
+On 2026-12-25, on CachyOS (PipeWire 1.6.12, WirePlumber 0.5.21) and in containers.
+
+| Area | How | Result |
+|---|---|---|
+| Whole test suite and clippy | on CachyOS | pass, no warnings |
+| Whole test suite on Debian 13 | container, umask 002; includes the smart filter tests in their private stack; the tests that need a session's PipeWire skip themselves | pass |
+| Realtime = offline | `tools/release-checks/realtime.sh` | stereo, 5.1, 7.1: 100% identical |
+| systemd behaviour | `tools/release-checks/systemd.sh` | ALL PASS |
+| The release archive on Debian 13, Fedora 43 and Ubuntu 26.04 | containers with null sinks: `install.sh`, start, an app playing, power off, stop | the app goes through Tonelift with power on, straight to the device with power off |
+| The release binary on Ubuntu 24.04 (WirePlumber 0.4) | same | starts, and says that effects are not applied and why |
+
+### Not tested
+
+- `tools/release-checks/routing.sh` (a real device) was not run again; it last passed for rc3.
+- The other distributions with real devices and a desktop session: containers only.
+- Everything listed under rc3 as not tested still is.
+- 12 underruns were counted in 7 minutes on a Bluetooth headset while the machine was compiling
+  and running tests. None on null sinks, also under load. The cause is unknown.
+
 ## 0.1.0-rc3
 
 A **release candidate**. Since rc2, Tonelift is a WirePlumber smart filter instead of the
@@ -173,7 +199,7 @@ Run from a clean checkout of the commit to tag:
 3. `tools/release-checks/systemd.sh` prints `ALL PASS` (needs a systemd user session).
 4. The version in `Cargo.toml`, `CHANGELOG.md` and this file agree.
 5. `git tag -a v<version> -m "Tonelift <version>"`.
-6. `packaging/dist.sh` writes `target/dist/tonelift-<version>-<arch>-linux.tar.gz` and its
+6. `packaging/dist.sh --portable` (needs Docker) writes `target/dist/tonelift-<version>-<arch>-linux.tar.gz` and its
    `.sha256`. Unpack it somewhere and run its `install.sh --prefix <tmp>`, then
    `<tmp>/bin/tlift --version`.
 7. Publish the archive, the checksum, and the release notes above.

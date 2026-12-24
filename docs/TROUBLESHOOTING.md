@@ -9,6 +9,10 @@ First look: `tlift status` says what the daemon is doing. Its log is
 - **Is power on?** Apps should play to "Tonelift Audio Enhancer" (`pavucontrol`, Playback).
   If not, turn power on (`space` in the UI, or `tlift set --power 1`). Your device stays the
   default output either way: Tonelift is a WirePlumber smart filter in front of it.
+- **Does `tlift status` show an error about WirePlumber?** Tonelift needs WirePlumber 0.5 or newer
+  (`wireplumber --version`). With an older one, or without WirePlumber, apps play straight to
+  the device, without effects. If it says WirePlumber is not running:
+  `systemctl --user status wireplumber`.
 - **Is the right device chosen?** Tonelift plays to the system default device. `tlift status`
   shows it. Change it with `o` in the UI, `tlift set --output "headphones"`, or your desktop's
   sound settings: all of them set the system default, and Tonelift follows.

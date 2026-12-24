@@ -2,7 +2,23 @@
 
 All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.1.0-rc4 — 2026-12-25
+
+### Fixed
+
+- **The release binary runs on more distributions.** The rc3 one needed glibc 2.43 and did not
+  start on Debian 13, Fedora 43 or Ubuntu 24.04. Releases are now built in a Debian 13
+  container (`packaging/dist.sh --portable`) and need glibc 2.39.
+- **Saving a preset could silently replace another one** whose name differs only in punctuation
+  or spacing: "Late Night!" overwrote "Late Night", because both were kept in
+  `late-night.toml`. Each preset now gets its own file, and a file Tonelift cannot read is not
+  overwritten either.
+- **Tonelift says so when it cannot work.** It needs WirePlumber 0.5; with an older one (Ubuntu
+  24.04 has 0.4) apps play past it, while `tlift status` said "system audio goes through
+  Tonelift". `tlift start`, `tlift status`, the UI and the status bars now show the reason,
+  also when WirePlumber is not running.
+- `tlift status | head -1` no longer ends in a panic when the reader goes away first.
+- A preset name of 64 characters outside the Latin alphabet could be too long for a file name.
 
 ### Changed
 

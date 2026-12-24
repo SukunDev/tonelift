@@ -5,8 +5,16 @@ Tonelift runs on Linux with PipeWire. You need:
 | What | Why | Arch / CachyOS | Debian / Ubuntu | Fedora |
 |---|---|---|---|---|
 | PipeWire 1.0+ | audio | `pipewire` | `pipewire` | `pipewire` |
+| WirePlumber 0.5+ | puts Tonelift between the apps and your device | `wireplumber` | `wireplumber` | `wireplumber` |
 | pipewire-pulse | `pactl`, device switching | `pipewire-pulse` | `pipewire-pulse` | `pipewire-pulseaudio` |
 | libpipewire | linked by Tonelift | (in `pipewire`) | `libpipewire-0.3-0` | (in `pipewire-libs`) |
+
+Arch, Debian 13, Fedora 43 and Ubuntu 26.04 have WirePlumber 0.5. **Ubuntu 24.04 has 0.4, with
+which Tonelift runs but cannot reach your apps' audio**; `tlift status` then says so.
+(`wireplumber --version` shows yours.) `pw-metadata` and `pw-cli` must be there too; Debian and
+Ubuntu have them in `pipewire-bin`, Fedora in `pipewire-utils`.
+
+The release archive is for x86_64 and needs glibc 2.39 or newer.
 
 To build from source you also need Rust 1.89 or newer, `clang`, `pkg-config` and the
 PipeWire headers (`libpipewire-0.3-dev` on Debian/Ubuntu, `pipewire-devel` on Fedora; Arch
@@ -27,7 +35,9 @@ sha256sum -c ../tonelift-0.1.0-x86_64-linux.tar.gz.sha256   # optional
 packaging/install.sh            # builds a release binary, then installs it
 ```
 
-To make a release archive yourself: `packaging/dist.sh` (writes `target/dist/`).
+To make a release archive yourself: `packaging/dist.sh` (writes `target/dist/`). Its
+binary needs your system's glibc or newer; `packaging/dist.sh --portable` builds in a Debian 13
+container instead (needs Docker), for a binary that runs on other distributions.
 
 ## What gets installed
 

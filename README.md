@@ -1,6 +1,6 @@
 # Tonelift
 
-> The command is `tlift`. **0.1.0-rc3 is a release candidate:** see
+> The command is `tlift`. **0.1.0-rc4 is a release candidate:** see
 > [docs/RELEASE.md](https://github.com/SukunDev/tonelift/blob/development/docs/RELEASE.md) for what was verified and what was not yet.
 
 An audio enhancer for Linux, ported to Rust from [FxSound](https://github.com/fxsound2/fxsound-app).
@@ -44,7 +44,7 @@ crates/tonelift-audio PipeWire backend: virtual sink -> engine -> output device
 crates/tonelift-daemon the daemon: owns the audio, serves clients over a Unix socket; settings
                   and presets on disk; the client library the TUI and CLI use
 crates/tonelift-cli   `tlift` binary: TUI (default), daemon control, `render`, `devices`
-packaging/       install.sh, uninstall.sh, dist.sh (release archive), systemd unit
+packaging/       install.sh, uninstall.sh, dist.sh (release archive; --portable for releases), systemd unit
 docs/            INSTALL, STATUS-BAR, TROUBLESHOOTING, RELEASE
 tools/release-checks  realtime-vs-offline and systemd checks run before a release
 presets/         FxSound's 12 built-in presets
@@ -107,7 +107,8 @@ something does not work.
 
 ## Try it
 
-Requirements: PipeWire with pipewire-pulse (`pactl`), and `clang` to build.
+Requirements: PipeWire with pipewire-pulse (`pactl`), WirePlumber 0.5 or newer (Debian 13,
+Fedora 43 and Ubuntu 26.04 have it; Ubuntu 24.04 has 0.4, which is too old), and `clang` to build.
 
 ```sh
 cargo run --release
