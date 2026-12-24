@@ -15,12 +15,12 @@ On 2026-12-25, on CachyOS (PipeWire 1.6.12, WirePlumber 0.5.21) and in container
 | Whole test suite on Debian 13 | container, umask 002; includes the smart filter tests in their private stack; the tests that need a session's PipeWire skip themselves | pass |
 | Realtime = offline | `tools/release-checks/realtime.sh` | stereo, 5.1, 7.1: 100% identical |
 | systemd behaviour | `tools/release-checks/systemd.sh` | ALL PASS |
+| Routing on a real device | `tools/release-checks/routing.sh` with the portable binary, on a Bluetooth headset | ALL PASS; the default output never changed, no metadata left |
 | The release archive on Debian 13, Fedora 43 and Ubuntu 26.04 | containers with null sinks: `install.sh`, start, an app playing, power off, stop | the app goes through Tonelift with power on, straight to the device with power off |
 | The release binary on Ubuntu 24.04 (WirePlumber 0.4) | same | starts, and says that effects are not applied and why |
 
 ### Not tested
 
-- `tools/release-checks/routing.sh` (a real device) was not run again; it last passed for rc3.
 - The other distributions with real devices and a desktop session: containers only.
 - Everything listed under rc3 as not tested still is.
 - 12 underruns were counted in 7 minutes on a Bluetooth headset while the machine was compiling
