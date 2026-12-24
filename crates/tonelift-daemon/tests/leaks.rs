@@ -8,7 +8,7 @@ mod common;
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 
-use common::{Daemon, tasks, wait_until};
+use common::{Daemon, audit_entries, tasks, wait_until};
 
 #[test]
 fn clients_come_and_go_without_leaking_or_disturbing_audio() {
@@ -17,6 +17,8 @@ fn clients_come_and_go_without_leaking_or_disturbing_audio() {
     let mut keeper = d.client();
     let start_rev = keeper.status().unwrap().revision;
     let engine_before = d.fake.lock().unwrap().engine.clone();
+    // The audit log is opened with its first entry, and stays open.
+    audit_entries(&dir.path().join("audit.log"), 1);
     let baseline = tasks();
     let fds = open_fds();
 

@@ -110,12 +110,21 @@ fn wait_for(what: &str, limit: Duration, mut cond: impl FnMut() -> bool) -> Dura
     since.elapsed()
 }
 
-fn wp_state() -> Vec<u8> {
+/// What WirePlumber saved, line by line. It may write the fields of a value in another order when
+/// it saves again, so values are compared as JSON where they are.
+fn wp_state() -> Vec<(String, Value)> {
     let home = std::env::var("HOME").unwrap();
-    ["default-nodes", "stream-properties"]
+    let mut state: Vec<(String, Value)> = ["default-nodes", "stream-properties"]
         .iter()
-        .flat_map(|f| std::fs::read(Path::new(&home).join(".local/state/wireplumber").join(f)).unwrap_or_default())
-        .collect()
+        .map(|f| std::fs::read_to_string(Path::new(&home).join(".local/state/wireplumber").join(f)).unwrap_or_default())
+        .flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>())
+        .map(|line| {
+            let (key, value) = line.split_once('=').unwrap_or((&line, ""));
+            (key.to_string(), serde_json::from_str(value).unwrap_or_else(|_| value.into()))
+        })
+        .collect();
+    state.sort_by(|a, b| a.0.cmp(&b.0));
+    state
 }
 
 fn have_pipewire() -> bool {

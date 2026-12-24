@@ -2,6 +2,13 @@
 
 All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Status bars (`tlift status --follow`) could show "stopped" for up to 10 seconds after Tonelift
+  started, if they tried to connect just before it was ready.
+
 ## 0.1.0-rc4 — 2026-12-25
 
 ### Fixed
