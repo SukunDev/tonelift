@@ -1,6 +1,65 @@
 # Releases
 
-## 0.1.0-rc1
+## 0.1.0-rc3
+
+A **release candidate**. Since rc2, Tonelift is a WirePlumber smart filter instead of the
+default output, so its routing was validated again. Everything below the rc3 section was
+measured with the **old routing** (rc1 and rc2, where Tonelift's sink was the default) and
+is kept as a record: what it says about the DSP, the daemon and the installer still holds,
+what it says about the default output does not. Changes: [CHANGELOG.md](../CHANGELOG.md).
+
+### What was verified
+
+On 2026-12-25, code of commit `676b928` (later commits before the tag change only the
+version and the documentation), on CachyOS, kernel 7.3.9, PipeWire 1.6.12, WirePlumber
+0.5.21, systemd 262.
+
+| Area | How | Result |
+|---|---|---|
+| Whole test suite and clippy | `cargo test --release`, `cargo clippy --all-targets`; includes the 69 golden scenarios | pass, no warnings |
+| Realtime = offline | `tools/release-checks/realtime.sh` | stereo, 5.1, 7.1: 100% identical |
+| systemd behaviour | `tools/release-checks/systemd.sh` | ALL PASS |
+| Routing on a real device | `tools/release-checks/routing.sh` on a Bluetooth headset (A2DP, SBC), during a voice call: power on, off and on, stop, SIGKILL with power on, starting again with power off and on, `tlift restart` | ALL PASS; the default output never changed, no metadata left |
+| PipeWire crashing (`SIGKILL`) and restarting (`SIGTERM`) | `crates/tonelift-cli/tests/smart_filter.rs`, private stack | the daemon stops with an error; started again, it is back in the path, with one sink and one metadata entry |
+| Tonelift crashing | same | apps go straight to the device; the next start keeps the saved power, on or off |
+| WirePlumber restarting alone, after power was changed | same | **found a bug, fixed**: see below |
+| Changing the output, a device going away, a 5.1 device | same, with null sinks | pass |
+
+The smart filter tests ran 39 times in a row without a failure (6 tests each time).
+
+**The bug.** WirePlumber keeps the filter's power in its `filters` metadata, which is empty
+after WirePlumber restarts. Tonelift's sink survives that, and WirePlumber then uses the
+power the sink was created with. Observed: power turned off, WirePlumber restarted, and the
+app played through Tonelift again while `tlift status` said power off. The daemon now checks
+the metadata on device events and states its power again. For a moment after such a restart
+the app may still take the wrong path.
+
+**Reading the metadata.** On a busy system `pw-metadata` sometimes printed nothing (8 of 2400
+reads, never twice in a row), so Tonelift only believes an empty answer the second time.
+Of 1200 writes, none was lost.
+
+### Observed in everyday use, not tested
+
+The audit log of 23 and 24 December, on a desktop with the smart filter, has 13 output
+changes between USB, S/PDIF, HDMI and Bluetooth devices, all chosen by hand in the UI, and
+one session of 3 h 43 min. No errors were logged. Nobody measured the audio.
+
+### Not tested with the smart filter
+
+- **Unplugging and replugging real devices** (headphones, USB, Bluetooth dropping out).
+  Passed with the old routing, and with null sinks in the private stack.
+- PipeWire or WirePlumber restarting on a real session, and whether apps reconnect.
+- The installed service across a reboot.
+- Real 5.1 or 7.1 hardware, long runs (days), distributions other than CachyOS.
+- Several devices changing at once, and lingering users.
+
+### Known limitations
+
+- While power is off, `tlift status` keeps showing the last device if the system default
+  changes; it is right again once power is on.
+- A daemon started by hand does not come back after PipeWire restarts; the service does.
+
+## 0.1.0-rc1 (old routing)
 
 A **release candidate**: feature-complete for 0.1.0 and hardened, but tested on one
 machine. It is for people willing to try it and report problems, not yet a release to
@@ -28,16 +87,14 @@ listener, a removed guard) to make sure it fails when it should.
 
 ### Known risks and untested areas
 
-These have **not** been exercised. Treat them as open until someone reports on them.
+As of rc1; the rc3 list is above. These had **not** been exercised.
 
 **Routing, what is still open.** Power on/off, stop, crash and restart were validated on
 one device (see above). Not yet: switching the output device while routed (the sink is
 rebuilt when the layout differs), several devices, and apps that pick their own device.
 
-**After a crash with power on**, WirePlumber still remembers Tonelift's sink as the chosen
-default until tlift starts again (observed). Audio falls back to another device at once, but
-until then WirePlumber picks that device by priority rather than by your last choice. The
-next tlift start repairs it (also observed, with power on and with power off).
+**After a crash with power on** (no longer applies since rc3), WirePlumber still remembered
+Tonelift's sink as the chosen default until the next start. Tonelift is not the default any more.
 
 **Level through Tonelift.** With every effect at 0 and a flat EQ, audio through Tonelift measured
 0.3 dB lower than direct. That is the engine (bit-exact with FxSound), not routing.
@@ -69,10 +126,8 @@ never holds the daemon up. Limits: several connections from one process look the
 client process can rewrite its own command line (not its pid or executable); a client that
 exits right after connecting may leave the executable empty.
 
-**Tonelift's own stream when its device disappears (not checked).** Between a device going away
-and Tonelift moving (usually well under a second), WirePlumber may move Tonelift's output stream to
-the default device on its own. With power on that is Tonelift's own sink, which Tonelift's settings
-keep it from linking to; what WirePlumber does then was not observed.
+**Tonelift's own stream when its device disappears** (settled since): WirePlumber places it on
+the default device, and Tonelift follows.
 
 **Logout, still as observed.** A logout that leaves a leftover process behind does not stop
 the user's services, Tonelift included (see above). Documented, not changed: it is how the
@@ -123,7 +178,7 @@ Run from a clean checkout of the commit to tag:
    `<tmp>/bin/tlift --version`.
 7. Publish the archive, the checksum, and the release notes above.
 
-## Reliability validation after rc1: PipeWire restart, device loss, WirePlumber
+## Reliability validation after rc1 (old routing): PipeWire restart, device loss, WirePlumber
 
 Done on 2026-12-23. **Result: 2 PASS, 1 FAIL at `e9ab102`. The FAIL (F1) was fixed in
 `7a04854` and passed a re-test on the real device (below).** Tonelift is not production-ready.
