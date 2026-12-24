@@ -64,7 +64,11 @@ impl Stack {
             std::fs::create_dir_all(self.path(d)).unwrap();
         }
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(self.path("run"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        // Tonelift refuses a socket folder that others can write to, which a umask of 002 (usual on
+        // Debian and Fedora) makes of the temporary folder.
+        for d in [self.path("run"), self.dir.path().to_path_buf()] {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
         std::fs::write(
             self.path("config/wireplumber/wireplumber.conf.d/90-test.conf"),
             "wireplumber.profiles = { tonelift-test = { inherits = [ policy, mixin.systemwide-session ] } }\n",
@@ -219,7 +223,9 @@ impl Stack {
     fn start_app(&mut self) {
         let app = self
             .cmd("pw-cat")
-            .args(["-p", "--raw", "--format", "f32", "--rate", "48000", "--channels", "2", "-P", "node.name=test-app", "/dev/zero"])
+            .args(["-p", "--raw", "--format", "f32", "--rate", "48000", "--channels", "2", "-P", "node.name=test-app", "-"])
+            // (Given as a file name, some versions of pw-cat refuse it.)
+            .stdin(std::fs::File::open("/dev/zero").unwrap())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -406,6 +412,43 @@ fn tonelift_crashes() {
     s.start_daemon();
     s.expect_power(false);
     s.tlift(&["set", "--power", "1"]);
+    s.expect_power(true);
+}
+
+/// A session manager without smart filters, like WirePlumber 0.4: apps play past Tonelift, and it
+/// says so instead of claiming to be in the path.
+#[test]
+fn a_session_manager_without_smart_filters() {
+    let Some(mut s) = stack() else { return };
+    let conf = s.path("config/wireplumber/wireplumber.conf.d/90-test.conf");
+    let with = std::fs::read_to_string(&conf).unwrap();
+    let without = with.replace("mixin.systemwide-session ]", "mixin.systemwide-session ], metadata.filters = disabled");
+    assert_ne!(with, without);
+    std::fs::write(&conf, without).unwrap();
+    send("KILL", &s.procs[1]);
+    s.procs[1].wait().unwrap();
+    s.procs[1] = s.spawn("wireplumber", &["--profile", "tonelift-test"]);
+    wait_until("wireplumber", || s.ok("pw-metadata", &["-n", "default"]).contains("Found \"default\""));
+    assert!(!s.filter_metadata().contains("Found"));
+
+    s.start_daemon();
+    s.start_app();
+    wait_until("the app to play to the device", || s.stream_on("test-app").as_deref() == Some("dev_hp"));
+    assert!(s.status()["error"].as_str().is_some_and(|e| e.contains("WirePlumber 0.5")), "{}", s.status());
+    let text = s.tlift(&["status"]);
+    assert!(!text.contains("goes through Tonelift"), "{text}");
+
+    // With smart filters back, the problem is gone and Tonelift is in the path.
+    std::fs::write(&conf, with).unwrap();
+    send("KILL", &s.procs[1]);
+    s.procs[1].wait().unwrap();
+    s.procs[1] = s.spawn("wireplumber", &["--profile", "tonelift-test"]);
+    s.wait_for_wireplumber();
+    let since = Instant::now();
+    while !s.status()["error"].is_null() {
+        assert!(since.elapsed() < Duration::from_secs(20), "{}", s.status());
+        std::thread::sleep(Duration::from_millis(200));
+    }
     s.expect_power(true);
 }
 

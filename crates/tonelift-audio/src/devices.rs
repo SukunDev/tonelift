@@ -303,6 +303,34 @@ pub fn sink_node_id(name: &str) -> Result<Option<u32>> {
         .and_then(|s| s["properties"]["object.id"].as_str().and_then(|v| v.parse().ok())))
 }
 
+/// Whether the session manager can put a smart filter between the apps and the device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterSupport {
+    Yes,
+    /// It runs, but has no smart filters: WirePlumber before 0.5, or another session manager.
+    No,
+    /// No session manager is running (yet).
+    NoSessionManager,
+}
+
+/// Looks for the "filters" metadata, which WirePlumber has since smart filters exist (0.5).
+/// Every session manager has the "default" one. While WirePlumber starts, `No` can be
+/// reported for a moment.
+pub fn filter_support() -> Result<FilterSupport> {
+    if metadata_exists("filters")? {
+        Ok(FilterSupport::Yes)
+    } else if metadata_exists("default")? {
+        Ok(FilterSupport::No)
+    } else {
+        Ok(FilterSupport::NoSessionManager)
+    }
+}
+
+fn metadata_exists(name: &str) -> Result<bool> {
+    let out = Command::new("pw-metadata").args(["-n", name]).output().context("cannot run pw-metadata")?;
+    Ok(String::from_utf8_lossy(&out.stdout).contains(&format!("Found \"{name}\" metadata")))
+}
+
 /// Turns a smart filter on or off through WirePlumber's "filters" metadata, which the
 /// session manager watches: apps' streams are moved into the filter or out of it.
 pub fn set_filter_disabled(node: u32, disabled: bool) -> Result<()> {

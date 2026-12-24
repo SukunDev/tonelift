@@ -219,6 +219,8 @@ fn the_stop_flag_shuts_down_like_a_signal() {
 #[test]
 fn only_one_daemon_per_socket_and_stale_sockets_are_replaced() {
     let dir = tempfile::tempdir().unwrap();
+    // (A umask of 002 leaves it group-writable, which the daemon refuses.)
+    std::fs::set_permissions(dir.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     let socket = dir.path().join("daemon.sock");
     {
         let _first = server::bind(&socket).unwrap();

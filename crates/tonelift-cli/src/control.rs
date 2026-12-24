@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand};
 use tonelift_daemon::launch::{self, LaunchArgs, Started};
-use tonelift_daemon::protocol::{Request, Sound};
+use tonelift_daemon::protocol::{Request, Sound, Status};
 use tonelift_daemon::store::Store;
 use tonelift_daemon::{Client, ClientError, paths};
 
@@ -116,6 +116,7 @@ pub fn start(args: &DaemonArgs) -> Result<()> {
         Started::New(pid) => {
             let st = connect()?.status()?;
             println!("Tonelift started (pid {pid}): {} -> {}", st.layout, st.output_description);
+            warn_about(&st);
         }
         Started::Already(pid) => {
             println!("Tonelift is already running (pid {pid})");
@@ -123,6 +124,13 @@ pub fn start(args: &DaemonArgs) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// It runs, but something keeps it from working.
+fn warn_about(st: &Status) {
+    if let Some(e) = &st.error {
+        eprintln!("warning: {e}");
+    }
 }
 
 /// Carries out start flags on a daemon that is already running.
@@ -160,6 +168,7 @@ pub fn restart(args: &DaemonArgs) -> Result<()> {
             apply_daemon_args(args)?;
             let st = connect()?.status()?;
             println!("Tonelift restarted by systemd (pid {pid}): {} -> {}", st.layout, st.output_description);
+            warn_about(&st);
             return Ok(());
         }
         launch_args.no_route |= !st.route;
@@ -170,6 +179,7 @@ pub fn restart(args: &DaemonArgs) -> Result<()> {
         Started::New(pid) | Started::Already(pid) => {
             let st = connect()?.status()?;
             println!("Tonelift restarted (pid {pid}): {} -> {}", st.layout, st.output_description);
+            warn_about(&st);
         }
     }
     Ok(())
@@ -220,6 +230,7 @@ pub fn status(follow: bool, format: Option<Format>, template: Option<&str>) -> R
     println!("Tonelift is running (pid {}, up {}h {:02}m {:02}s)", st.pid, up / 3600, up / 60 % 60, up % 60);
     let power = match (st.power, st.route) {
         (_, false) => "not in the system's audio path (--no_route)",
+        (true, _) if st.error.is_some() => "on, but not working: see the error below",
         (true, _) => "on: system audio goes through Tonelift",
         (false, _) => "off: audio goes straight to the device",
     };
