@@ -36,6 +36,16 @@ pub struct Session {
     sink_node: Option<u32>,
 }
 
+/// What [`Session::check_power`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PowerCheck {
+    Fine,
+    /// It was missing or different, and is right again.
+    Restated,
+    /// It cannot be stated now: WirePlumber is not running (yet). Try again.
+    NoSessionManager,
+}
+
 /// The sink layout for a device, or for a forced channel count.
 pub fn layout_for(sink: &str, forced_channels: Option<usize>) -> Result<ChannelLayout> {
     let map = devices::list_sinks()?
@@ -163,6 +173,22 @@ impl Session {
         devices::set_filter_disabled(id, !through_tonelift)?;
         self.routed = through_tonelift;
         Ok(())
+    }
+
+    /// States the power again if the "filters" metadata lost it: the metadata belongs to
+    /// WirePlumber and starts empty when WirePlumber restarts, and the filter then falls back
+    /// to the power Tonelift's sink was created with.
+    pub fn check_power(&self) -> Result<PowerCheck> {
+        let Some(id) = self.sink_node.filter(|_| self.route) else {
+            return Ok(PowerCheck::Fine);
+        };
+        let stated = Some(!self.routed);
+        if devices::filter_disabled(id)? == stated {
+            return Ok(PowerCheck::Fine);
+        }
+        devices::set_filter_disabled(id, !self.routed)?;
+        // Without the metadata, setting it does nothing and reports no error.
+        Ok(if devices::filter_disabled(id)? == stated { PowerCheck::Restated } else { PowerCheck::NoSessionManager })
     }
 
     /// Plays on another device. Returns true if the sink was rebuilt for a different

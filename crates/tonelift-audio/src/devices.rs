@@ -309,6 +309,28 @@ pub fn set_filter_disabled(node: u32, disabled: bool) -> Result<()> {
     pw_metadata(&["-n", "filters", &node.to_string(), "filter.smart.disabled", if disabled { "true" } else { "false" }])
 }
 
+/// What the "filters" metadata says about `node`: whether the filter is disabled, or None if
+/// it says nothing (or there is no such metadata, while WirePlumber is not running).
+pub fn filter_disabled(node: u32) -> Result<Option<bool>> {
+    // On a busy system pw-metadata now and then exits before the entries reach it (seen in
+    // 8 of 2400 reads, never twice in a row), so "nothing" is only believed the second time.
+    for _ in 0..2 {
+        let out = Command::new("pw-metadata")
+            .args(["-n", "filters", &node.to_string(), "filter.smart.disabled"])
+            .output()
+            .context("cannot run pw-metadata")?;
+        if let Some(disabled) = parse_filter_disabled(&String::from_utf8_lossy(&out.stdout), node) {
+            return Ok(Some(disabled));
+        }
+    }
+    Ok(None)
+}
+
+fn parse_filter_disabled(text: &str, node: u32) -> Option<bool> {
+    let entry = format!("id:{node} key:'filter.smart.disabled' value:'");
+    text.lines().find_map(|l| l.split_once(&entry))?.1.split_once('\'')?.0.parse().ok()
+}
+
 /// Removes what Tonelift put in the "filters" metadata for `node`, so nothing is left for a
 /// later node that gets the same id.
 pub fn clear_filter_metadata(node: u32) -> Result<()> {
@@ -379,6 +401,15 @@ mod tests {
         let out = "Found \"default\" metadata 0\nupdate: id:0 key:'default.configured.audio.sink' value:'{ \"name\": \"tonelift_sink\" }' type:'Spa:String:JSON'\n";
         assert_eq!(super::parse_configured_default(out).as_deref(), Some("tonelift_sink"));
         assert_eq!(super::parse_configured_default("Found \"default\" metadata 0\n"), None);
+    }
+
+    #[test]
+    fn reads_a_filters_power() {
+        let out = "Found \"filters\" metadata 44\nupdate: id:160 key:'filter.smart.disabled' value:'false' type:'(null)'\nupdate: id:60 key:'filter.smart.disabled' value:'true' type:'(null)'\n";
+        assert_eq!(super::parse_filter_disabled(out, 60), Some(true));
+        assert_eq!(super::parse_filter_disabled(out, 160), Some(false));
+        assert_eq!(super::parse_filter_disabled(out, 6), None);
+        assert_eq!(super::parse_filter_disabled("Found \"filters\" metadata 44\n", 60), None);
     }
 
     #[test]
