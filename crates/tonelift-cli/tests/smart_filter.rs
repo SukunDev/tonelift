@@ -70,17 +70,87 @@ impl Stack {
             "wireplumber.profiles = { tonelift-test = { inherits = [ policy, mixin.systemwide-session ] } }\n",
         )
         .unwrap();
-        let spawn = |s: &Stack, program: &str, args: &[&str]| {
-            s.cmd(program).args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
-        };
-        let pw = spawn(self, "pipewire", &[]);
-        self.procs.push(pw);
+        self.start_servers();
+    }
+
+    fn spawn(&self, program: &str, args: &[&str]) -> Child {
+        self.cmd(program).args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+    }
+
+    fn start_servers(&mut self) {
+        // Sockets left by a killed server would look like a running one.
+        for f in ["run/pipewire-0", "run/pipewire-0-manager", "run/pulse/native"] {
+            let _ = std::fs::remove_file(self.path(f));
+        }
+        self.procs.push(self.spawn("pipewire", &[]));
         wait_until("pipewire", || self.path("run/pipewire-0").exists());
-        let wp = spawn(self, "wireplumber", &["--profile", "tonelift-test"]);
-        self.procs.push(wp);
-        let pulse = spawn(self, "pipewire-pulse", &[]);
-        self.procs.push(pulse);
+        self.procs.push(self.spawn("wireplumber", &["--profile", "tonelift-test"]));
+        self.procs.push(self.spawn("pipewire-pulse", &[]));
         wait_until("pipewire-pulse", || self.run("pactl", &["info"]).status.success());
+        self.wait_for_wireplumber();
+    }
+
+    /// WirePlumber owns the "filters" metadata, so it is there once WirePlumber runs.
+    fn wait_for_wireplumber(&self) {
+        wait_until("wireplumber", || self.filter_metadata().contains("Found \"filters\""));
+    }
+
+    /// Ends PipeWire with `signal`, and then the servers and the app that depended on it.
+    fn stop_servers(&mut self, signal: &str) {
+        send(signal, &self.procs[0]);
+        self.procs[0].wait().unwrap();
+        for c in self.procs.iter_mut().skip(1).chain(self.app.as_mut()) {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        self.procs.clear();
+        self.modules.clear();
+        self.app = None;
+    }
+
+    fn restart_wireplumber(&mut self) {
+        send("KILL", &self.procs[1]);
+        self.procs[1].wait().unwrap();
+        wait_until("the filters metadata to go", || !self.filter_metadata().contains("Found \"filters\""));
+        self.procs[1] = self.spawn("wireplumber", &["--profile", "tonelift-test"]);
+        self.wait_for_wireplumber();
+    }
+
+    fn kill_daemon(&mut self) {
+        let mut d = self.daemon.take().unwrap();
+        d.kill().unwrap();
+        d.wait().unwrap();
+    }
+
+    /// Two devices, the headphones being the default, as the user chose it.
+    fn add_devices(&mut self) {
+        self.add_sink("dev_hdmi", 673, "front-left,front-right");
+        self.add_sink("dev_hp", 1009, "front-left,front-right");
+    }
+
+    /// Tonelift is in the path (or, with power off, out of it), exactly once, and the
+    /// device is the default.
+    fn expect_power(&self, on: bool) {
+        let want = if on { "tonelift_sink" } else { "dev_hp" };
+        wait_until(&format!("the app to play to {want}"), || self.stream_on("test-app").as_deref() == Some(want));
+        assert_eq!(self.status()["power"], on);
+        assert_eq!(self.default_sink(), "dev_hp");
+        // A disabled filter's output is not linked to anything.
+        let output = if on { Some("dev_hp") } else { None };
+        wait_until(&format!("Tonelift's output to be on {output:?}"), || self.stream_on("tonelift_output").as_deref() == output);
+        let sinks: Value = serde_json::from_str(&self.ok("pactl", &["-f", "json", "list", "sinks"])).unwrap();
+        assert_eq!(sinks.as_array().unwrap().iter().filter(|s| s["name"] == "tonelift_sink").count(), 1);
+        // One entry, for the sink that exists, with the right value: nothing stale.
+        let node = self.sinks()["tonelift_sink"].1;
+        // (On a busy system pw-metadata now and then exits before the entries reach it.)
+        let mut meta = String::new();
+        wait_until("the filters metadata", || {
+            meta = self.filter_metadata();
+            meta.contains("filter.smart.disabled")
+        });
+        let entries: Vec<&str> = meta.lines().filter(|l| l.contains("filter.smart.disabled")).collect();
+        assert_eq!(entries.len(), 1, "{meta}");
+        assert!(entries[0].contains(&format!("id:{node} key:'filter.smart.disabled' value:'{}'", !on)), "{meta}");
     }
 
     fn add_sink(&mut self, name: &str, priority: u32, map: &str) {
@@ -172,6 +242,10 @@ impl Drop for Stack {
     }
 }
 
+fn send(signal: &str, to: &Child) {
+    assert!(Command::new("kill").args([&format!("-{signal}"), &to.id().to_string()]).status().unwrap().success());
+}
+
 fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
     let since = Instant::now();
     while !cond() {
@@ -184,17 +258,22 @@ fn have(program: &str) -> bool {
     Command::new(program).arg("--version").output().is_ok()
 }
 
-#[test]
-fn tonelift_as_a_smart_filter() {
+/// A running private stack, or None (skipped) without the programs it needs.
+fn stack() -> Option<Stack> {
     if !["pipewire", "wireplumber", "pipewire-pulse", "pactl", "pw-metadata", "pw-cat"].iter().all(|p| have(p)) {
         eprintln!("skipped: PipeWire, WirePlumber or their tools are missing");
-        return;
+        return None;
     }
     let mut s = Stack { dir: tempfile::tempdir().unwrap(), procs: Vec::new(), daemon: None, app: None, modules: Vec::new() };
     s.start();
-    s.add_sink("dev_hdmi", 673, "front-left,front-right");
-    s.add_sink("dev_hp", 1009, "front-left,front-right");
+    s.add_devices();
     s.ok("pactl", &["set-default-sink", "dev_hp"]);
+    Some(s)
+}
+
+#[test]
+fn tonelift_as_a_smart_filter() {
+    let Some(mut s) = stack() else { return };
     s.ok("pactl", &["set-sink-volume", "dev_hp", "30%"]);
 
     // A Tonelift from before smart filters left its sink as WirePlumber's remembered default.
@@ -212,8 +291,7 @@ fn tonelift_as_a_smart_filter() {
     assert_eq!(s.stream_on("tonelift_output").as_deref(), Some("dev_hp"));
     assert_eq!(s.status()["output"], "dev_hp");
     assert!(s.ok("pactl", &["get-sink-volume", "dev_hp"]).contains("30%"), "the device's volume is untouched");
-    let node = s.sinks()["tonelift_sink"].1;
-    assert!(s.filter_metadata().contains(&format!("id:{node} key:'filter.smart.disabled' value:'false'")), "{}", s.filter_metadata());
+    s.expect_power(true);
     assert!(!s.filter_metadata().contains("id:4242 "), "stale entry removed: {}", s.filter_metadata());
 
     // ---- power off and on: the filter is disabled, the default never changes ---------------
@@ -245,11 +323,14 @@ fn tonelift_as_a_smart_filter() {
     wait_until("the 5.1 sink", || s.status()["layout"] == "5.1");
     wait_until("the app through the new sink", || s.stream_on("test-app").as_deref() == Some("tonelift_sink"));
     assert_eq!(s.stream_on("tonelift_output").as_deref(), Some("dev_51"));
+    // One entry, the new sink's (PipeWire may give it the old one's id).
     let new_node = s.sinks()["tonelift_sink"].1;
-    assert_ne!(new_node, node);
-    let meta = s.filter_metadata();
-    assert!(meta.contains(&format!("id:{new_node} key:'filter.smart.disabled' value:'false'")), "{meta}");
-    assert!(!meta.contains(&format!("id:{node} ")), "the old sink's entry is gone: {meta}");
+    let mut meta = String::new();
+    wait_until("the new sink's entry", || {
+        meta = s.filter_metadata();
+        meta.contains(&format!("id:{new_node} key:'filter.smart.disabled' value:'false'"))
+    });
+    assert_eq!(meta.matches("filter.smart.disabled").count(), 1, "the old sink's entry is gone: {meta}");
 
     // ---- stop: nothing left behind, the default untouched -----------------------------------
     s.tlift(&["stop"]);
@@ -258,4 +339,100 @@ fn tonelift_as_a_smart_filter() {
     assert!(!s.sinks().contains_key("tonelift_sink"));
     assert!(!s.filter_metadata().contains("filter.smart.disabled"), "{}", s.filter_metadata());
     assert!(!s.path("tl.sock").exists());
+}
+
+/// PipeWire goes away under a routing Tonelift and comes back, as systemd would bring it and
+/// the daemon back: the daemon stops with an error, and the next one is in the path again.
+fn pipewire_restarts(signal: &str) {
+    let Some(mut s) = stack() else { return };
+    s.start_daemon();
+    s.start_app();
+    s.expect_power(true);
+    // WirePlumber writes the chosen default to disk after a moment.
+    let state = s.path("state/wireplumber/default-nodes");
+    wait_until("the default to be saved", || std::fs::read_to_string(&state).is_ok_and(|t| t.contains("dev_hp")));
+
+    s.stop_servers(signal);
+    let mut d = s.daemon.take().unwrap();
+    let mut status = None;
+    wait_until("the daemon to stop", || {
+        status = d.try_wait().unwrap();
+        status.is_some()
+    });
+    assert!(!status.unwrap().success(), "an error status, so that systemd starts it again");
+    assert!(!s.path("tl.sock").exists());
+
+    s.start_servers();
+    s.add_devices();
+    s.start_daemon();
+    s.start_app();
+    s.expect_power(true);
+}
+
+#[test]
+fn pipewire_crashes() {
+    pipewire_restarts("KILL");
+}
+
+#[test]
+fn pipewire_is_restarted() {
+    pipewire_restarts("TERM");
+}
+
+#[test]
+fn tonelift_crashes() {
+    let Some(mut s) = stack() else { return };
+    s.start_daemon();
+    s.start_app();
+    s.expect_power(true);
+
+    let gone = |s: &Stack| {
+        wait_until("the app to go straight to the device", || s.stream_on("test-app").as_deref() == Some("dev_hp"));
+        assert_eq!(s.default_sink(), "dev_hp");
+        assert!(!s.sinks().contains_key("tonelift_sink"));
+    };
+    s.kill_daemon();
+    gone(&s);
+    s.start_daemon();
+    s.expect_power(true);
+
+    // The same with power off, which must be remembered.
+    s.tlift(&["set", "--power", "0"]);
+    s.expect_power(false);
+    let settings = s.path("tlconfig/settings.toml");
+    wait_until("the settings to be saved", || std::fs::read_to_string(&settings).is_ok_and(|t| t.contains("power = false")));
+    s.kill_daemon();
+    gone(&s);
+    s.start_daemon();
+    s.expect_power(false);
+    s.tlift(&["set", "--power", "1"]);
+    s.expect_power(true);
+}
+
+/// Power lives in metadata that WirePlumber owns and loses when it restarts, while Tonelift's
+/// sink keeps running. Tonelift must state it again.
+fn wireplumber_restarts(power_at_start: bool) {
+    let Some(mut s) = stack() else { return };
+    std::fs::write(s.path("tlconfig/settings.toml"), format!("power = {power_at_start}\n")).unwrap();
+    s.start_daemon();
+    s.start_app();
+    s.expect_power(power_at_start);
+    s.tlift(&["set", "--power", if power_at_start { "0" } else { "1" }]);
+    s.expect_power(!power_at_start);
+
+    s.restart_wireplumber();
+    let node = s.sinks()["tonelift_sink"].1;
+    let entry = format!("id:{node} key:'filter.smart.disabled' value:'{power_at_start}'");
+    wait_until("the power to be stated again", || s.filter_metadata().contains(&entry));
+    s.expect_power(!power_at_start);
+}
+
+#[test]
+fn wireplumber_restarts_after_power_off() {
+    wireplumber_restarts(true);
+}
+
+#[test]
+fn wireplumber_restarts_after_power_on() {
+    wireplumber_restarts(false);
 }

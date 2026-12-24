@@ -12,7 +12,7 @@ use tonelift_dsp::Settings;
 
 use crate::protocol::Device;
 use crate::server::{self, Audio, AudioInfo, Mover, OutputEvent, Startup, log};
-use crate::session::{Session, layout_for_map};
+use crate::session::{PowerCheck, Session, layout_for_map};
 use crate::store::Store;
 use crate::paths;
 
@@ -26,6 +26,8 @@ pub struct PipeWireAudio {
     last_check: std::time::Instant,
     /// Since when Tonelift's output stream has not been linked to a device Tonelift can see.
     unlinked_since: Option<std::time::Instant>,
+    /// The filter's power could not be stated (WirePlumber is restarting): try again soon.
+    power_unstated: bool,
 }
 
 /// Without device events, how often to look at the devices anyway.
@@ -37,6 +39,8 @@ const CHECK_WITH_EVENTS: std::time::Duration = std::time::Duration::from_secs(30
 const UNLINKED_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// How often to look while waiting for that.
 const UNLINKED_RECHECK: std::time::Duration = std::time::Duration::from_millis(200);
+/// How often to try stating the filter's power again while WirePlumber is not there.
+const POWER_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
 /// How long the daemon waits at start-up for the device it should play to.
 const DEVICE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -59,6 +63,7 @@ impl PipeWireAudio {
             events,
             last_check: std::time::Instant::now(),
             unlinked_since: None,
+            power_unstated: false,
         };
         a.refresh_description(&devices::list_sinks().unwrap_or_default());
         Ok(a)
@@ -159,11 +164,13 @@ impl Audio for PipeWireAudio {
         let due = match &self.events {
             Some(ev) => ev.take() || self.last_check.elapsed() >= CHECK_WITH_EVENTS,
             None => self.last_check.elapsed() >= CHECK_WITHOUT_EVENTS,
-        } || (self.unlinked_since.is_some() && self.last_check.elapsed() >= UNLINKED_RECHECK);
+        } || (self.unlinked_since.is_some() && self.last_check.elapsed() >= UNLINKED_RECHECK)
+            || (self.power_unstated && self.last_check.elapsed() >= POWER_RECHECK);
         if !due {
             return None;
         }
         self.last_check = std::time::Instant::now();
+        self.check_power();
         let sinks = devices::list_sinks().ok()?;
         self.refresh_description(&sinks); // device names can change as devices come and go
         let recorded = self.session.output().to_string();
@@ -212,6 +219,30 @@ impl Audio for PipeWireAudio {
 }
 
 impl PipeWireAudio {
+    /// Keeps the filter's power as the user set it when WirePlumber restarts.
+    fn check_power(&mut self) {
+        let unstated = match self.session.check_power() {
+            Ok(PowerCheck::Fine) => false,
+            Ok(PowerCheck::Restated) => {
+                log("WirePlumber had lost Tonelift's power state (it restarted?); stated it again");
+                false
+            }
+            Ok(PowerCheck::NoSessionManager) => {
+                if !self.power_unstated {
+                    log("WirePlumber is not there to state Tonelift's power to; trying again");
+                }
+                true
+            }
+            Err(e) => {
+                if !self.power_unstated {
+                    log(&format!("cannot check Tonelift's power state: {e:#}"));
+                }
+                true
+            }
+        };
+        self.power_unstated = unstated;
+    }
+
     /// The session manager placed the output stream on `target`; Tonelift takes note (and
     /// rebuilds the sink if the device needs another layout).
     fn adopt(&mut self, target: &str, recorded: &str, sinks: &[Sink]) -> Option<OutputEvent> {
