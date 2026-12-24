@@ -36,6 +36,8 @@ pipewire 2>/dev/null &
 wait_for test -S "$XDG_RUNTIME_DIR/pipewire-0"
 wireplumber --profile ci 2>/dev/null &
 pipewire-pulse 2>/dev/null &
+# (Not pactl yet: it can make the socket's folder just before the server does, which then fails.)
+wait_for test -S "$XDG_RUNTIME_DIR/pulse/native"
 wait_for pactl info
 wait_for sh -c 'pw-metadata -n filters | grep -q Found'
 pactl load-module module-null-sink sink_name=device >/dev/null
