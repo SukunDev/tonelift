@@ -19,7 +19,7 @@ TLIFT=${TONELIFT_BIN:-$root/target/release/tlift}
 [ -x "$TLIFT" ] || { echo "build first: cargo build --release" >&2; exit 1; }
 H=$(pactl get-default-sink)
 case "$H" in tonelift_sink*) echo "the default output is Tonelift's sink; stop Tonelift first (tlift stop)" >&2; exit 1 ;; esac
-pgrep -x Tonelift >/dev/null && { echo "a Tonelift is running; stop it first (tlift stop)" >&2; exit 1; }
+pgrep -x tlift >/dev/null && { echo "a Tonelift is running; stop it first (tlift stop)" >&2; exit 1; }
 R=$(mktemp -d /tmp/tonelift-route.XXXXXX)
 # Production node names (tonelift_sink), but a throwaway config and socket.
 unset TONELIFT_INSTANCE
@@ -100,7 +100,7 @@ expect() { # description, actual, wanted
 if [ "${1:-}" != --yes ]; then
     printf 'This routes system audio through Tonelift for about a minute (default output: %s). Continue? [y/N] ' "$H"
     read -r a || a=""
-    case "$a" in y|Y|yes) ;; *) echo "cancelled"; exit 0 ;; esac
+    case "$a" in y|Y|yes) ;; *) rmdir "$R"; echo "cancelled"; exit 0 ;; esac
 fi
 WP=${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber/default-nodes
 WP_BEFORE=$(sha256sum < "$WP" 2>/dev/null)

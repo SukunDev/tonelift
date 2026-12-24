@@ -1,7 +1,7 @@
 # Tonelift
 
 > The command is `tlift`. **0.1.0-rc2 is a release candidate:** see
-> [docs/RELEASE.md](docs/RELEASE.md) for what was verified and what was not yet.
+> [docs/RELEASE.md](https://github.com/SukunDev/tonelift/blob/development/docs/RELEASE.md) for what was verified and what was not yet.
 
 An audio enhancer for Linux, ported to Rust from [FxSound](https://github.com/fxsound2/fxsound-app).
 The goal is a PipeWire daemon with an interactive terminal UI (mouse and keyboard). This is
@@ -99,9 +99,9 @@ cargo run --release -p tonelift-dsp --example golden
 packaging/install.sh             # builds and installs into ~/.local; no root, nothing enabled
 ```
 
-[docs/INSTALL.md](docs/INSTALL.md) covers release archives, system-wide installs,
+[docs/INSTALL.md](https://github.com/SukunDev/tonelift/blob/development/docs/INSTALL.md) covers release archives, system-wide installs,
 upgrading, the systemd service and uninstalling; your settings and presets are never
-touched by any of them. [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) helps when
+touched by any of them. [docs/TROUBLESHOOTING.md](https://github.com/SukunDev/tonelift/blob/development/docs/TROUBLESHOOTING.md) helps when
 something does not work.
 
 ## Try it
@@ -144,7 +144,7 @@ device, the layout or the daemon itself changes, whoever changed it. The daemon 
 changes over its socket (`{"cmd":"subscribe"}`), so nothing polls, and while Tonelift is
 stopped the command waits for it to come back. Formats: `human`, `json`, `waybar`,
 `polybar`, `i3blocks`; `--template` sets the text. Bar configs are in
-[docs/STATUS-BAR.md](docs/STATUS-BAR.md); `tlift set --toggle_power` and
+[docs/STATUS-BAR.md](https://github.com/SukunDev/tonelift/blob/development/docs/STATUS-BAR.md); `tlift set --toggle_power` and
 `--toggle_bypass` suit click actions.
 
 ### Settings and presets
@@ -200,7 +200,7 @@ Other commands:
 
 ```sh
 tlift devices                                   # list output devices
-Tonelift run --preset Music                        # without the daemon, prints status each second
+tlift run --preset Music                        # without the daemon, prints status each second
 tlift render in.wav out.wav --set_effect="bass:6,clarity:4"
 tlift render movie51.wav out.wav --num_bands=31 --set_band_gain="0:6,30:-3"
 ```

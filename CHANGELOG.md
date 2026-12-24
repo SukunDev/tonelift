@@ -137,4 +137,4 @@ First release candidate. Everything below is new.
 
 ### Known limitations
 
-See [docs/RELEASE.md](docs/RELEASE.md#known-risks-and-untested-areas).
+See [docs/RELEASE.md](https://github.com/SukunDev/tonelift/blob/development/docs/RELEASE.md#known-risks-and-untested-areas).
