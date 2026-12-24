@@ -22,6 +22,10 @@ use serde_json::json;
 
 /// Retry connecting this often even without a sign of the daemon.
 const RETRY: Duration = Duration::from_secs(10);
+/// The socket's file appears a moment before the daemon accepts connections on it: after
+/// something was created, try this often, this many times.
+const SOON: Duration = Duration::from_millis(50);
+const SOON_TRIES: u32 = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Format {
@@ -225,6 +229,7 @@ pub fn current() -> Result<Option<Summary>> {
 pub fn follow(format: Format, template: Option<&str>) -> Result<()> {
     let socket = paths::socket();
     let watch = SocketWatch::new(&socket);
+    let mut soon = 0;
     let mut out = Printer { last: None, out: std::io::stdout() };
     loop {
         match Client::connect_default().and_then(|c| c.subscribe()) {
@@ -246,7 +251,7 @@ pub fn follow(format: Format, template: Option<&str>) -> Result<()> {
         if !out.print(render(format, None, template)) {
             return Ok(());
         }
-        watch.wait(RETRY);
+        soon = if watch.wait(if soon > 0 { SOON } else { RETRY }) { SOON_TRIES } else { soon.saturating_sub(1) };
     }
 }
 
@@ -299,18 +304,19 @@ impl SocketWatch {
         }
     }
 
-    /// Waits for an event in the folder, or `max`.
-    fn wait(&self, max: Duration) {
+    /// Waits for an event in the folder, or `max`. True if there was one.
+    fn wait(&self, max: Duration) -> bool {
         let Some(fd) = &self.fd else {
             std::thread::sleep(max);
-            return;
+            return false;
         };
         let mut pfd = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         // SAFETY: one valid pollfd; then draining a non-blocking fd into a local buffer.
         unsafe {
-            libc::poll(&mut pfd, 1, max.as_millis() as i32);
+            let created = libc::poll(&mut pfd, 1, max.as_millis() as i32) > 0;
             let mut buf = [0u8; 4096];
             while libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) > 0 {}
+            created
         }
     }
 }
