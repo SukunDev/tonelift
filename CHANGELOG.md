@@ -2,6 +2,33 @@
 
 All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- **A new look for the UI.** Panels are surfaces instead of boxes, and the spectrum is coloured by
+  frequency. Sliders are drawn more finely, so small changes show. The colours fade while
+  power is off or A/B plays the original. The UI now paints its own background, so it looks
+  the same in a light terminal (and is not see-through in a transparent one).
+- **The Lite view is a visualizer**: the spectrum has the full width, with a frequency scale,
+  over the effects. In both views, markers above the bars show the recent peaks.
+- **The UI sets every value to 0.1**: the effects, the equalizer, Master Gain, Balance, Filter
+  Q and Volume Leveling. Before, the steps were 1 (0.5 for the last two), and the equalizer
+  and the gains were shown without decimals. The arrows and the wheel move by 0.1; `Shift`
+  with the arrows, `PgUp`/`PgDn` and `Ctrl` with the wheel move by the old, coarse step.
+- **Type an exact value** with `Enter`, or by clicking the number. Clicking the number used to
+  set the slider to its maximum.
+- **A click in the equalizer only selects the band**, so a stray one changes nothing. Dragging
+  up or down moves that band's gain from where it was, by 0.1 a row, or by 1 with `Ctrl`;
+  dragging sideways no longer changes the other bands.
+- **Equalizer bars show small changes.** They end on an eighth of a row instead of a whole one:
+  about 0.3 dB on an ordinary terminal, less on a taller one, instead of over 2 dB.
+- **Equalizer labels stay put.** With many bands, half had no gain or frequency, and selecting
+  one hid its neighbours' labels. They now take turns on two rows, so from about 100 columns
+  every band has its own, and the selected band is written out next to the title. Frequencies
+  are no longer cut short (12.5k was shown as 12k).
+- Pressing a slider's knob takes hold of it without changing the value.
+
 ## 0.1.0-rc3 — 2026-12-25
 
 ### Changed

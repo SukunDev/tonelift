@@ -12,14 +12,14 @@ an independent port and is not affiliated with or endorsed by FxSound LLC.
 ![Tonelift's terminal UI in the Pro view: effects, live spectrum, 10-band equalizer and advanced controls](assets/screenshots/tlift-pro.png)
 
 The Pro view, above, shows the effects, the spectrum of what Tonelift plays, the
-equalizer and the advanced controls. On a short terminal, or with `v`, the Lite view keeps
-the effects and the spectrum:
+equalizer and the advanced controls. On a short terminal, or with `v`, the Lite view shows
+the spectrum across the full width, over the effects:
 
 ![Tonelift's terminal UI in the Lite view](assets/screenshots/tlift-lite.png)
 
 Everything can be clicked, dragged and scrolled, or driven from the keyboard. The
-screenshots are of `tlift` 0.1.0-rc2 running for real (the Music preset, audio playing),
-rendered from the terminal.
+screenshots are of `tlift` running for real (the Music preset, a test tune playing), rendered
+from the terminal.
 
 ## Status
 
@@ -190,12 +190,14 @@ at 100% volume, so turning Tonelift on does not change how loud things are.
 
 | Mouse | Keys |
 |---|---|
-| Click or drag a slider | `↑↓` move, `←→` adjust, `0` reset |
-| Drag across the equalizer to draw a curve | `Tab` to the EQ, then `←→` band, `↑↓` gain |
-| Scroll over any control to fine-tune | `[` `]` preset, `r` revert to preset |
-| Click ● ON, ◀ ▶, Lite/Pro, A/B | `space` power, `o` output, `b` A/B, `v` view |
+| Click or drag a slider | `↑↓` move, `←→` adjust by 0.1, `0` reset |
+| Scroll over any control: 0.1 a notch, with `Ctrl` a coarse step | `Shift` with the arrows, or `PgUp` `PgDn`: a coarse step (1, or 0.5 for Filter Q and Volume Leveling) |
+| Click a number to type an exact value | `Enter` types an exact value, such as `-3.7` |
+| Click an equalizer band to select it; drag up or down to change its gain by 0.1 a row, with `Ctrl` by 1 | `Tab` to the EQ, then `←→` band, `↑↓` gain by 0.1 |
+| | `[` `]` preset, `r` revert to preset |
+| Click ● ON, ‹ ›, Lite/Pro, A/B | `space` power, `o` output, `b` A/B, `v` view |
 | | `s` save as preset, `q` close (Tonelift keeps running), `Q` stop Tonelift |
-| Click ◀ ▶ next to "10 bands" | `e` / `E` more / fewer EQ bands |
+| Click ‹ › next to "10 bands" | `e` / `E` more / fewer EQ bands |
 
 Other commands:
 
