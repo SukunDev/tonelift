@@ -2,7 +2,7 @@
 
 All notable changes to Tonelift. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.1.0-rc3 — 2026-12-25
 
 ### Changed
 
@@ -24,6 +24,26 @@ All notable changes to Tonelift. Versions follow [Semantic Versioning](https://s
 
 - Starting Tonelift hands the default back to the device if an older Tonelift left its sink
   as the remembered default, and removes `filters` metadata left by a crashed one.
+- **WirePlumber restarting on its own.** Its `filters` metadata, which holds Tonelift's
+  power, starts empty again, and the filter fell back to the power Tonelift was started
+  with: with power off, apps could play through Tonelift again. Tonelift now notices and
+  states its power again.
+- `tools/release-checks/routing.sh` refuses to run while a Tonelift is running, as it was
+  meant to (it looked for the wrong process name).
+- The links to the documentation in the README and here work from the main branch.
+
+### Tests
+
+- PipeWire crashing and restarting, Tonelift crashing, and WirePlumber restarting are tested
+  with the smart filter, each in a private audio stack.
+
+### Known limitations
+
+- While power is off, `tlift status` keeps showing the last device if the system default
+  changes. It is right again once power is on.
+- Unplugging and replugging devices has not been tested on real hardware since the change
+  to a smart filter. See
+  [docs/RELEASE.md](https://github.com/SukunDev/tonelift/blob/development/docs/RELEASE.md).
 
 ## 0.1.0-rc2 — 2026-12-23
 
