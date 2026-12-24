@@ -1,6 +1,6 @@
 # Tonelift
 
-> The command is `tlift`. **0.1.0-rc2 is a release candidate:** see
+> The command is `tlift`. **0.1.0-rc3 is a release candidate:** see
 > [docs/RELEASE.md](https://github.com/SukunDev/tonelift/blob/development/docs/RELEASE.md) for what was verified and what was not yet.
 
 An audio enhancer for Linux, ported to Rust from [FxSound](https://github.com/fxsound2/fxsound-app).
@@ -32,7 +32,8 @@ rendered from the terminal.
 | Settings remembered between runs; user presets (TOML); import of FxSound .fac presets | done |
 | Status bars: `tlift status --follow` pushed over the socket (Waybar, Polybar, i3blocks, JSON) | done |
 | Packaging: release archive, install/upgrade/uninstall scripts, systemd user service | done |
-| Release candidate 0.1.0-rc1: hardening, release checks ([CHANGELOG](CHANGELOG.md)) | done |
+| Release candidates: hardening, release checks ([CHANGELOG](CHANGELOG.md)) | done |
+| Smart filter: the device stays the default output (0.1.0-rc3) | done |
 
 ## Layout
 
