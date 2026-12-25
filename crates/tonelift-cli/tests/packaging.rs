@@ -116,7 +116,7 @@ fn install_upgrade_uninstall_keep_user_files() {
     assert!(unit.contains("RestartPreventExitStatus=73") && !unit.contains('@'), "{unit}");
     // Every doc this source tree has is installed (docs/ lives on the development branch only).
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for doc in ["README.md", "CHANGELOG.md", "docs/INSTALL.md", "docs/TROUBLESHOOTING.md", "docs/STATUS-BAR.md", "docs/RELEASE.md"] {
+    for doc in ["README.md", "CHANGELOG.md", "docs/USAGE.md", "docs/INSTALL.md", "docs/TROUBLESHOOTING.md", "docs/STATUS-BAR.md", "docs/RELEASE.md"] {
         let name = Path::new(doc).file_name().unwrap();
         assert_eq!(local.join("share/doc/tonelift").join(name).exists(), src.join(doc).exists(), "{doc}");
     }
