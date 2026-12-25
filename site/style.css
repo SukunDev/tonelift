@@ -1,0 +1,102 @@
+/* The sections run through the colours of Tonelift's spectrum, from bass to treble. */
+@font-face {
+  font-family: "Familjen Grotesk";
+  src: url(fonts/familjen-grotesk.woff2) format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --ink: #1b1d29;
+  --coral: #ff8468;
+  --amber: #f6c65b;
+  --green: #7fd6ab;
+  --blue: #7dbcf5;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--ink);
+  font: 1.125rem/1.55 "Familjen Grotesk", system-ui, sans-serif;
+}
+.wrap { max-width: 77rem; margin-inline: auto; padding-inline: max(1.25rem, 4vw); }
+h1, h2, h3, p, dl, dd, ol, pre { margin: 0; }
+h1, h2 { font-weight: 700; letter-spacing: -.025em; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 5vw, 4.25rem); line-height: 1.02; }
+h2 { font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.05; margin-bottom: 1.5rem; }
+h3 { font-size: 1.375rem; line-height: 1.25; }
+p { max-width: 40rem; }
+.lead { font-size: 1.3rem; line-height: 1.45; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: .08em; }
+a:hover { text-decoration-thickness: .16em; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+code, kbd, pre { font-family: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; }
+code { font-size: .875em; overflow-wrap: anywhere; }
+kbd { font-size: .875em; padding: .1em .5em; border: 2px solid; border-radius: 5px; }
+
+.hero { background: var(--coral); overflow: hidden; }
+.hero-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: clamp(2rem, 4vw, 4rem);
+  align-items: center;
+  padding-top: clamp(2rem, 5vw, 4.5rem);
+}
+.name { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.5rem; }
+.hero .lead { margin-top: 1.5rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; margin-top: 2rem; }
+.actions a:not(.button) { padding-block: .7rem; }
+.button {
+  background: var(--ink); color: #fff; font-weight: 600; text-decoration: none;
+  padding: .85rem 1.5rem; border-radius: 6px;
+}
+.button:hover { background: #33374d; }
+.shot { display: block; width: 100%; height: auto; }
+.bars { display: block; width: 100%; height: clamp(4rem, 9vw, 8rem); margin-top: -1.5rem; margin-bottom: -1px; fill: var(--amber); }
+
+section { padding-block: clamp(3.5rem, 7vw, 6.5rem); }
+.effects { background: var(--amber); padding-top: clamp(2rem, 4vw, 3.5rem); }
+.effects dl { margin-bottom: 2.5rem; }
+.effects dl div {
+  display: grid; grid-template-columns: 5fr 7fr; gap: .15rem 2rem; align-items: baseline;
+  padding-block: .8rem; border-top: 2px solid;
+}
+.effects dl div:last-child { border-bottom: 2px solid; }
+.effects dt { font-size: clamp(1.6rem, 3vw, 2.25rem); font-weight: 600; line-height: 1.15; letter-spacing: -.015em; }
+.effects dd { font-size: 1.25rem; }
+
+.install { background: var(--green); }
+.install ol { padding: 0; margin-block: 2.25rem 3rem; list-style: none; counter-reset: step; display: grid; gap: 2rem; }
+.install li { counter-increment: step; }
+.install li h3::before { content: counter(step) ". "; }
+.install li p { margin-top: .75rem; }
+.install h3 + p { margin-top: .5rem; }
+.install p + p { margin-top: 1rem; }
+.command { display: flex; align-items: flex-start; background: var(--ink); border-radius: 8px; margin-top: .75rem; }
+pre { flex: 1; overflow-x: auto; color-scheme: dark; scrollbar-width: thin; padding: 1.1rem 1.25rem; color: #fff; background: var(--ink); border-radius: 8px; line-height: 1.7; }
+pre code { font-size: .9rem; overflow-wrap: normal; }
+.command button {
+  flex: none; margin: .5rem; min-height: 2.75rem; padding: 0 1rem; border: 0; border-radius: 5px;
+  background: var(--green); color: var(--ink); font: 600 1rem "Familjen Grotesk", system-ui, sans-serif; cursor: pointer;
+}
+.command button:hover { background: #fff; }
+.command :focus-visible { outline-color: #fff; outline-offset: -4px; }
+
+.questions { background: var(--blue); }
+.questions dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem clamp(2rem, 5vw, 5rem); margin-bottom: 3rem; }
+.questions dt { font-size: 1.375rem; font-weight: 700; line-height: 1.25; margin-bottom: .35rem; }
+
+footer { color: #fff; padding-block: 2.5rem; font-size: 1rem; }
+footer :focus-visible { outline-color: #fff; }
+
+@media (max-width: 800px) {
+  .hero-grid, .questions dl, .effects dl div { grid-template-columns: 1fr; }
+  .bars { margin-top: 1rem; }
+}
+@media (max-width: 480px) {
+  .command { flex-direction: column; align-items: stretch; }
+  .command button { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
