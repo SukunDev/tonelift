@@ -117,7 +117,7 @@ else
 fi
 
 put "$binary" "$bindir/tlift" 755
-for doc in README.md CHANGELOG.md docs/INSTALL.md docs/TROUBLESHOOTING.md docs/STATUS-BAR.md docs/RELEASE.md; do
+for doc in README.md CHANGELOG.md docs/USAGE.md docs/INSTALL.md docs/TROUBLESHOOTING.md docs/STATUS-BAR.md docs/RELEASE.md; do
     [ -f "$root/$doc" ] && put "$root/$doc" "$docdir/$(basename "$doc")" 644
 done
 [ -f "$root/LICENSE" ] && put "$root/LICENSE" "$licdir/LICENSE" 644
