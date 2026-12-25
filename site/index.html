@@ -12,48 +12,108 @@
 <meta property="og:url" content="https://sukundev.github.io/tonelift/">
 <meta property="og:image" content="https://sukundev.github.io/tonelift/share.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ff8468">
+<meta name="theme-color" content="#1a1430">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="photos/music.webp" as="image">
 <link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="site.js" defer></script>
 </head>
 <body>
 
-<header class="hero">
-  <div class="wrap hero-grid">
-    <div class="pitch">
-      <p class="name">Tonelift</p>
-      <h1>Better sound for everything you play on Linux</h1>
-      <p class="lead">Tonelift is a free app that adds clarity, bass and space to your music, videos and games. Pick a preset, or adjust the sound yourself.</p>
-      <p class="actions">
-        <a class="button" href="#install">Install Tonelift</a>
-        <a href="https://github.com/SukunDev/tonelift">View on GitHub</a>
-      </p>
-    </div>
-    <img class="shot" src="tlift-pro.webp" width="1500" height="1145" alt="The Tonelift control screen, with effect sliders, a live view of the sound and an equalizer">
+<a class="skip" href="#listen">Skip to content</a>
+<header class="bar">
+  <div class="wrap">
+    <a class="name" href="#top"><img src="icon.svg" alt="" width="32" height="32">Tonelift</a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav id="nav" aria-label="Main">
+      <a href="#listen">Listen</a>
+      <a href="#effects">Effects</a>
+      <a href="#install">Install</a>
+      <a href="#questions">Questions</a>
+      <a class="button" href="https://github.com/SukunDev/tonelift">GitHub</a>
+    </nav>
   </div>
-  <svg class="bars" viewBox="0 0 24 10" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M0 10V5h1v-2h1v1h1v2h1v-1h1v-3h1v2h1v2h1v1h1v-2h1v-2h1v3h1v2h1v-1h1v-2h1v1h1v2h1v-3h1v-1h1v2h1v2h1v1h1v-2h1v-1h1v2h1v3z"/>
-  </svg>
 </header>
 
-<main>
-  <section class="effects">
+<main id="top">
+  <section class="hero" aria-label="Introduction">
+    <div class="stage">
+      <div class="wrap hero-grid">
+        <div class="pitch">
+          <h1><span>Better sound</span> <span class="swap"><span>for music</span></span></h1>
+          <p class="lead">A free Linux app that adds clarity, bass and space to everything you play.</p>
+          <p class="actions">
+            <a class="button" href="#install">Install Tonelift</a>
+            <a href="#listen">Hear the difference</a>
+          </p>
+          <div class="tabs" role="group" aria-label="Show a preset"><button type="button" aria-pressed="true">Music</button><button type="button" aria-pressed="false">Movies</button><button type="button" aria-pressed="false">Gaming</button><button type="button" aria-pressed="false">Voice</button></div>
+        </div>
+        <div class="show">
+          <div class="disc">
+          <img src="photos/music.webp" alt="" width="960" height="640">
+          <img data-src="photos/movies.webp" alt="" hidden width="960" height="640">
+          <img data-src="photos/gaming.webp" alt="" hidden width="960" height="640">
+          <img data-src="photos/voice.webp" alt="" hidden width="960" height="640">
+          </div>
+          <ul class="faders" aria-label="Effect levels in this preset, 0 to 10">
+          <li data-effect="clarity" style="--v:0.39"><span>Clarity</span><i><b></b><em></em></i><output>3.9</output></li>
+          <li data-effect="ambience" style="--v:0.28"><span>Ambience</span><i><b></b><em></em></i><output>2.8</output></li>
+          <li data-effect="surround" style="--v:0.28"><span>Surround</span><i><b></b><em></em></i><output>2.8</output></li>
+          <li data-effect="dynamic" style="--v:0.16"><span>Dynamic</span><i><b></b><em></em></i><output>1.6</output></li>
+          <li data-effect="bass" style="--v:0.47"><span>Bass</span><i><b></b><em></em></i><output>4.7</output></li>
+          </ul>
+        </div>
+      </div>
+      <div class="eq" aria-hidden="true"><i style="--g:0.500"></i><i style="--g:0.583"></i><i style="--g:0.583"></i><i style="--g:0.542"></i><i style="--g:0.500"></i><i style="--g:0.500"></i><i style="--g:0.500"></i><i style="--g:0.458"></i><i style="--g:0.500"></i><i style="--g:0.583"></i></div>
+    </div>
+  </section>
+
+  <div class="ticker">
+    <div class="run"><ul><li>Clarity</li><li>Ambience</li><li>Surround Sound</li><li>Dynamic Boost</li><li>Bass Boost</li><li>31-band equalizer</li><li>12 presets</li><li>Mouse or keyboard</li><li>Free and open source</li></ul><ul aria-hidden="true"><li>Clarity</li><li>Ambience</li><li>Surround Sound</li><li>Dynamic Boost</li><li>Bass Boost</li><li>31-band equalizer</li><li>12 presets</li><li>Mouse or keyboard</li><li>Free and open source</li></ul></div>
+    <button type="button" class="pause" aria-pressed="false">Pause motion</button>
+  </div>
+
+  <section class="listen" id="listen">
+    <div class="wrap listen-grid">
+      <div>
+        <h2>Hear the difference</h2>
+        <p class="lead">Press play, then switch between the original and Tonelift. The music keeps going, so you can compare the same moment.</p>
+        <p>This is Tonelift’s own sound engine with the Music preset. Headphones make the difference easier to hear.</p>
+      </div>
+      <div class="player">
+        <canvas width="640" height="260" aria-hidden="true"></canvas>
+        <div class="controls">
+          <button type="button" class="play">Play</button>
+          <div class="ab" role="group" aria-label="Which version you hear">
+            <button type="button" aria-pressed="false">Original</button><button type="button" aria-pressed="true">Tonelift</button>
+          </div>
+        </div>
+        <label><input type="checkbox" id="match"> Play both at the same volume. Tonelift makes this song about 5 dB louder.</label>
+        <p class="note" role="status"></p>
+        <noscript><p>The player needs JavaScript. You can also play the files directly: <a href="audio/original.mp3">original</a>, <a href="audio/tonelift.mp3">Tonelift</a>.</p></noscript>
+      </div>
+    </div>
+  </section>
+
+  <section class="effects" id="effects">
     <div class="wrap">
       <h2>Five effects you can adjust</h2>
-      <dl>
-        <div><dt>Clarity</dt><dd>Voices and details are easier to hear.</dd></div>
-        <div><dt>Ambience</dt><dd>Adds a sense of room around the sound.</dd></div>
-        <div><dt>Surround Sound</dt><dd>Makes stereo sound wider.</dd></div>
-        <div><dt>Dynamic Boost</dt><dd>Makes everything louder and fuller.</dd></div>
-        <div><dt>Bass Boost</dt><dd>Makes low sounds deeper and stronger.</dd></div>
-      </dl>
+      <ul>
+        <li><img src="photos/clarity.webp" alt="" width="960" height="638" loading="lazy"><h3>Clarity</h3><p>Voices and details are easier to hear.</p></li>
+        <li><img src="photos/ambience.webp" alt="" width="1024" height="683" loading="lazy"><h3>Ambience</h3><p>Adds a sense of room around the sound.</p></li>
+        <li><img src="photos/surround.webp" alt="" width="960" height="640" loading="lazy"><h3>Surround Sound</h3><p>Makes stereo sound wider.</p></li>
+        <li><img src="photos/dynamic.webp" alt="" width="960" height="640" loading="lazy"><h3>Dynamic Boost</h3><p>Makes everything louder and fuller.</p></li>
+        <li><img src="photos/bass.webp" alt="" width="960" height="638" loading="lazy"><h3>Bass Boost</h3><p>Makes low sounds deeper and stronger.</p></li>
+      </ul>
       <p class="lead">Not sure where to start? Try one of the 12 built-in presets, including Music, Movies, Gaming and Voice.</p>
     </div>
   </section>
 
   <section class="install" id="install">
-    <div class="wrap">
+    <div class="wrap install-grid">
+      <div>
       <h2>Install in three steps</h2>
       <p>The current version, 0.1.0-rc4, is a pre-release, so you may run into problems.</p>
       <ol>
@@ -75,10 +135,15 @@ tar xzf tonelift-0.1.0-rc4-x86_64-linux.tar.gz</code></pre>
       <h3>Will it work on my computer?</h3>
       <p>You need a 64-bit Intel or AMD PC with Arch, CachyOS, Debian 13, Fedora 43 or Ubuntu 26.04. Ubuntu 24.04 is too old. Other systems need PipeWire and WirePlumber 0.5 or newer.</p>
       <p><a href="https://github.com/SukunDev/tonelift/releases">All downloads</a></p>
+      </div>
+      <figure>
+        <img src="tlift-pro.webp" width="1500" height="1145" loading="lazy" alt="The Tonelift control screen, with effect sliders, a live view of the sound and an equalizer">
+        <figcaption>Tonelift opens inside your terminal. Use the mouse or the keyboard.</figcaption>
+      </figure>
     </div>
   </section>
 
-  <section class="questions">
+  <section class="questions" id="questions">
     <div class="wrap">
       <h2>Questions</h2>
       <dl>
@@ -97,29 +162,9 @@ tar xzf tonelift-0.1.0-rc4-x86_64-linux.tar.gz</code></pre>
 <footer>
   <div class="wrap">
     <p>Tonelift is an independent port of <a href="https://github.com/fxsound2/fxsound-app">FxSound</a>, not affiliated with or endorsed by FxSound LLC. Licensed under <a href="https://github.com/SukunDev/tonelift/blob/main/LICENSE">AGPL-3.0-or-later</a>.</p>
+    <p>The music is “No Cadillac” by Loyalty Freak Music. Photos and music are free to use: <a href="https://github.com/SukunDev/tonelift/blob/main/site/CREDITS.md">credits</a>.</p>
   </div>
 </footer>
 
-<script>
-// A Copy button on each command. Without JavaScript the commands are still there to select.
-if (navigator.clipboard) for (const pre of document.querySelectorAll("pre")) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = "Copy";
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(pre.textContent + "\n");
-      button.textContent = "Copied";
-    } catch {
-      button.textContent = "Select the text to copy it";
-    }
-    setTimeout(() => { button.textContent = "Copy"; }, 2000);
-  });
-  const box = document.createElement("div");
-  box.className = "command";
-  pre.replaceWith(box);
-  box.append(pre, button);
-}
-</script>
 </body>
 </html>
