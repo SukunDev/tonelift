@@ -1,6 +1,12 @@
 # Rencana desain situs Tonelift, versi 2
 
-Status: disetujui dan diterapkan (25 Desember 2026).
+Status: disetujui dan diterapkan (25 Desember 2026), kecuali hero.
+
+**Hero diganti pada hari yang sama:** pergantian preset saat scroll dinilai membosankan. Penggantinya:
+gelombang lagu yang sama mengalir dari kiri ke kanan melewati garis Tonelift. Di kiri redup (Original),
+di kanan terangkat dan berwarna. Garis mengikuti mouse atau jari, dan ikut mengatur suara saat musik
+diputar. Tinggi gelombang diukur dari kedua rekaman (`tools/site-waves.py`). Foto preset pindah ke
+bagian tersendiri. Bagian "Momen gerak utama" dan "Tata letak" di bawah adalah versi lamanya.
 
 - **Subjek:** aplikasi peningkat suara untuk Linux.
 - **Audiens:** pengguna Linux biasa, belum tentu paham audio.
