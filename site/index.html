@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tonelift: better sound for Linux</title>
+<meta name="description" content="Tonelift is a free, open-source audio enhancer for Linux. Pick a preset, adjust the effects and compare with the original sound.">
+<link rel="canonical" href="https://sukundev.github.io/tonelift/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tonelift: better sound for Linux">
+<meta property="og:description" content="Pick a preset, adjust the effects and compare with the original sound. Free and open source.">
+<meta property="og:url" content="https://sukundev.github.io/tonelift/">
+<meta property="og:image" content="https://sukundev.github.io/tonelift/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ff8468">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="pitch">
+      <p class="name">Tonelift</p>
+      <h1>Better sound for everything you play on Linux</h1>
+      <p class="lead">Tonelift is a free app that adds clarity, bass and space to your music, videos and games. Pick a preset, or adjust the sound yourself.</p>
+      <p class="actions">
+        <a class="button" href="#install">Install Tonelift</a>
+        <a href="https://github.com/SukunDev/tonelift">View on GitHub</a>
+      </p>
+    </div>
+    <img class="shot" src="tlift-pro.webp" width="1500" height="1145" alt="The Tonelift control screen, with effect sliders, a live view of the sound and an equalizer">
+  </div>
+  <svg class="bars" viewBox="0 0 24 10" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 10V5h1v-2h1v1h1v2h1v-1h1v-3h1v2h1v2h1v1h1v-2h1v-2h1v3h1v2h1v-1h1v-2h1v1h1v2h1v-3h1v-1h1v2h1v2h1v1h1v-2h1v-1h1v2h1v3z"/>
+  </svg>
+</header>
+
+<main>
+  <section class="effects">
+    <div class="wrap">
+      <h2>Five effects you can adjust</h2>
+      <dl>
+        <div><dt>Clarity</dt><dd>Voices and details are easier to hear.</dd></div>
+        <div><dt>Ambience</dt><dd>Adds a sense of room around the sound.</dd></div>
+        <div><dt>Surround Sound</dt><dd>Makes stereo sound wider.</dd></div>
+        <div><dt>Dynamic Boost</dt><dd>Makes everything louder and fuller.</dd></div>
+        <div><dt>Bass Boost</dt><dd>Makes low sounds deeper and stronger.</dd></div>
+      </dl>
+      <p class="lead">Not sure where to start? Try one of the 12 built-in presets, including Music, Movies, Gaming and Voice.</p>
+    </div>
+  </section>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>Install in three steps</h2>
+      <p>The current version, 0.1.0-rc4, is a pre-release, so you may run into problems.</p>
+      <ol>
+        <li>
+          <h3>Download and unpack it</h3>
+          <pre tabindex="0"><code>curl -LO https://github.com/SukunDev/tonelift/releases/download/v0.1.0-rc4/tonelift-0.1.0-rc4-x86_64-linux.tar.gz
+tar xzf tonelift-0.1.0-rc4-x86_64-linux.tar.gz</code></pre>
+        </li>
+        <li>
+          <h3>Install it (no administrator password needed)</h3>
+          <pre tabindex="0"><code>./tonelift-0.1.0-rc4-x86_64-linux/install.sh</code></pre>
+        </li>
+        <li>
+          <h3>Open it</h3>
+          <pre tabindex="0"><code>tlift</code></pre>
+          <p>If the terminal cannot find <code>tlift</code>, run <code>~/.local/bin/tlift</code>.</p>
+        </li>
+      </ol>
+      <h3>Will it work on my computer?</h3>
+      <p>You need a 64-bit Intel or AMD PC with Arch, CachyOS, Debian 13, Fedora 43 or Ubuntu 26.04. Ubuntu 24.04 is too old. Other systems need PipeWire and WirePlumber 0.5 or newer.</p>
+      <p><a href="https://github.com/SukunDev/tonelift/releases">All downloads</a></p>
+    </div>
+  </section>
+
+  <section class="questions">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <dl>
+        <div><dt>Do my volume keys still work?</dt><dd>Yes. They work as usual.</dd></div>
+        <div><dt>How do I hear the difference?</dt><dd>Press <kbd>b</kbd> to switch between the original and the enhanced sound.</dd></div>
+        <div><dt>Do I have to keep the terminal open?</dt><dd>No. Press <kbd>q</kbd> to close the screen. The effects stay on.</dd></div>
+        <div><dt>Can it start when I log in?</dt><dd>Yes. Run <code>systemctl --user enable --now tonelift</code> once.</dd></div>
+        <div><dt>How do I turn it off or remove it?</dt><dd>Press <kbd>Q</kbd> (capital) to stop it, or run <code>tlift stop</code>. To remove it, run <code>~/.local/share/tonelift/<wbr>uninstall.sh</code>.</dd></div>
+        <div><dt>Is it free?</dt><dd>Yes. It is free and open source.</dd></div>
+      </dl>
+      <p>Need help? Read the <a href="https://github.com/SukunDev/tonelift/blob/development/docs/TROUBLESHOOTING.md">troubleshooting guide</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Tonelift is an independent port of <a href="https://github.com/fxsound2/fxsound-app">FxSound</a>, not affiliated with or endorsed by FxSound LLC. Licensed under <a href="https://github.com/SukunDev/tonelift/blob/main/LICENSE">AGPL-3.0-or-later</a>.</p>
+  </div>
+</footer>
+
+<script>
+// A Copy button on each command. Without JavaScript the commands are still there to select.
+if (navigator.clipboard) for (const pre of document.querySelectorAll("pre")) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Copy";
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(pre.textContent + "\n");
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Select the text to copy it";
+    }
+    setTimeout(() => { button.textContent = "Copy"; }, 2000);
+  });
+  const box = document.createElement("div");
+  box.className = "command";
+  pre.replaceWith(box);
+  box.append(pre, button);
+}
+</script>
+</body>
+</html>
