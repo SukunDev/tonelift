@@ -182,6 +182,41 @@ fn settings_survive_a_restart() {
 }
 
 #[test]
+fn a_preset_nobody_changed_is_not_modified_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let voice = tonelift_dsp::preset::builtin().into_iter().find(|p| p.name == "Voice").unwrap();
+    let mut settings = Settings::default();
+    settings.set_num_bands(20);
+    let sound = Sound::from(&voice.apply(&settings));
+
+    // Chosen in the UI, which works the sound out itself and sends all of it.
+    let mut d = Daemon::start(dir.path());
+    let mut c = d.client();
+    c.change(&Request::Set { sound: sound.clone(), preset: Some("Voice".into()) }).unwrap();
+    assert_eq!(c.state().unwrap().sound, sound);
+    assert!(!c.status().unwrap().modified);
+    c.request(&Request::Stop).unwrap();
+    d.join();
+
+    let mut d = Daemon::start(dir.path());
+    let mut c = d.client();
+    assert_eq!(c.state().unwrap().sound, sound);
+    assert!(!c.status().unwrap().modified);
+    c.request(&Request::Stop).unwrap();
+    d.join();
+
+    // rc4 and earlier could save a number that was off in its last digit.
+    let file = dir.path().join("config/settings.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let exact = format!("{:?}", sound.eq.gains[12]);
+    let off = format!("{:?}", sound.eq.gains[12].next_down());
+    assert!(text.contains(&exact), "{exact} in {text}");
+    std::fs::write(&file, text.replace(&exact, &off)).unwrap();
+    let d = Daemon::start(dir.path());
+    assert!(!d.client().status().unwrap().modified);
+}
+
+#[test]
 fn stop_closes_everything_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let mut d = Daemon::start(dir.path());

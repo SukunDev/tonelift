@@ -152,9 +152,28 @@ impl Sound {
     }
 }
 
-/// The two settings would sound the same (only the bands in use count).
+/// The two settings would sound the same (only the bands in use count). Differences far
+/// below what any control can set are rounding, not a change.
 pub fn same_sound(a: &Settings, b: &Settings) -> bool {
-    Sound::from(a) == Sound::from(b)
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let all_same = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(*a, *b));
+    let controls = |s: &Settings| {
+        [
+            s.master_gain_db,
+            s.balance_db,
+            s.volume_leveling,
+            s.fidelity,
+            s.ambience,
+            s.surround,
+            s.dynamic_boost,
+            s.bass,
+            s.q_multiplier,
+        ]
+    };
+    a.eq == b.eq
+        && all_same(&controls(a), &controls(b))
+        && all_same(a.band_gains(), b.band_gains())
+        && all_same(a.band_freqs(), b.band_freqs())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -336,6 +355,50 @@ mod tests {
             let back = Sound::from(&p.settings).to_settings().unwrap();
             assert_eq!(back, p.settings, "{}", p.name);
         }
+    }
+
+    /// Every built-in preset on every band count, as a client applies them.
+    fn applied_presets() -> Vec<(String, Settings)> {
+        let mut all = Vec::new();
+        for bands in BAND_COUNTS {
+            let mut current = Settings::default();
+            current.set_num_bands(bands);
+            for p in tonelift_dsp::preset::builtin() {
+                all.push((format!("{} on {bands} bands", p.name), p.apply(&current)));
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn sound_survives_the_wire_and_the_settings_file_exactly() {
+        for (name, settings) in applied_presets() {
+            let sound = Sound::from(&settings);
+            let json = serde_json::to_string(&sound).unwrap();
+            assert_eq!(serde_json::from_str::<Sound>(&json).unwrap(), sound, "{name}, JSON");
+            let toml = toml::to_string(&sound).unwrap();
+            assert_eq!(toml::from_str::<Sound>(&toml).unwrap(), sound, "{name}, TOML");
+        }
+    }
+
+    #[test]
+    fn rounding_in_the_last_digit_is_the_same_sound() {
+        // Settings files written before JSON kept numbers exactly hold such values.
+        for (name, settings) in applied_presets() {
+            let mut off = settings.clone();
+            for g in &mut off.gains[..settings.num_bands] {
+                *g = g.next_up();
+            }
+            off.bass = off.bass.next_up();
+            assert!(same_sound(&settings, &off), "{name}");
+            // The smallest step a person can make is a change.
+            off.gains[2] += 0.01;
+            assert!(!same_sound(&settings, &off), "{name}");
+        }
+        let ten = Settings::default();
+        let mut five = ten.clone();
+        five.set_num_bands(5);
+        assert!(!same_sound(&ten, &five));
     }
 
     #[test]

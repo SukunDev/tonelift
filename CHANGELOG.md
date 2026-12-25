@@ -8,6 +8,9 @@ All notable changes to Tonelift. Versions follow [Semantic Versioning](https://s
 
 - Status bars (`tlift status --follow`) could show "stopped" for up to 10 seconds after Tonelift
   started, if they tried to connect just before it was ready.
+- **A preset could show as modified (`*`) after closing and reopening the UI**, though nothing
+  had been changed. Numbers sent to the daemon could come back different in the last digit.
+  They now arrive exactly, and settings saved with such a difference count as unchanged.
 
 ## 0.1.0-rc4 — 2026-12-25
 
